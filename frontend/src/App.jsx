@@ -192,6 +192,11 @@ export default function App() {
   const [editingClipId, setEditingClipId] = useState(null)
   const [historyList, setHistoryList] = useState([])
   const [historyLoading, setHistoryLoading] = useState(false)
+  const [historySearch, setHistorySearch] = useState('')
+  const [historyStatusFilter, setHistoryStatusFilter] = useState('all') // 'all' | 'ready' | 'active' | 'failed'
+  const [historySort, setHistorySort] = useState('newest') // 'newest' | 'oldest' | 'title'
+  const [historyPage, setHistoryPage] = useState(1)
+  const HISTORY_PAGE_SIZE = 10
 
   const videoInputRef = useRef(null)
   const subtitleInputRef = useRef(null)
@@ -376,8 +381,41 @@ export default function App() {
     setUrlRoute(null, null)
   }
 
+  const historyItems = historyList
+    .filter((item) => {
+      const query = historySearch.trim().toLowerCase()
+      const searchable = `${item.video_title || ''} ${item.youtube_url || ''}`.toLowerCase()
+      const matchesSearch = !query || searchable.includes(query)
+      const matchesStatus =
+        historyStatusFilter === 'all' ||
+        (historyStatusFilter === 'active' ? ACTIVE.includes(item.status) : item.status === historyStatusFilter)
+      return matchesSearch && matchesStatus
+    })
+    .sort((a, b) => {
+      if (historySort === 'title') {
+        return (a.video_title || a.youtube_url || `Proyek #${a.id}`).localeCompare(
+          b.video_title || b.youtube_url || `Proyek #${b.id}`,
+          'id',
+          { sensitivity: 'base' },
+        )
+      }
+      const aDate = new Date(a.created_at).getTime() || 0
+      const bDate = new Date(b.created_at).getTime() || 0
+      return historySort === 'oldest' ? aDate - bDate : bDate - aDate
+    })
+  const historyPageCount = Math.max(1, Math.ceil(historyItems.length / HISTORY_PAGE_SIZE))
+  const activeHistoryPage = Math.min(Math.max(1, historyPage), historyPageCount)
+  const visibleHistory = historyItems.slice(
+    (activeHistoryPage - 1) * HISTORY_PAGE_SIZE,
+    activeHistoryPage * HISTORY_PAGE_SIZE,
+  )
+
+  useEffect(() => {
+    setHistoryPage(1)
+  }, [historySearch, historyStatusFilter, historySort])
+
   const editingClip =
-    editingClipId != null ? project?.clips?.find((c) => c.id === editingClipId) ?? null : null
+    editingClipId != null ? project?.clips?.find((clip) => clip.id === editingClipId) ?? null : null
 
   const refresh = async () => {
     if (!project) return
@@ -454,7 +492,7 @@ export default function App() {
           {!project ? (
             <div className="rise" style={{ animationDelay: '0.28s' }}>
               {/* Tab Selector */}
-              <div role="tablist" aria-label="Sumber masukan video" className="mb-3 flex items-center gap-1">
+              <div role="tablist" aria-label="Sumber masukan video" className="mb-3 grid grid-cols-2 gap-1">
                 <button
                   type="button"
                   role="tab"
@@ -466,7 +504,7 @@ export default function App() {
                     setFieldError(null)
                     setUploadErrors({})
                   }}
-                  className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 font-mono text-xs transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                  className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-lg px-2.5 sm:px-3.5 py-2 font-mono text-xs transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                     sourceMode === 'youtube'
                       ? 'border border-accent/40 bg-accent/10 font-medium text-accent'
                       : 'border border-transparent text-muted hover:border-line hover:bg-panel-2 hover:text-ink'
@@ -486,7 +524,7 @@ export default function App() {
                     setFieldError(null)
                     setUploadErrors({})
                   }}
-                  className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 font-mono text-xs transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                  className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-lg px-2.5 sm:px-3.5 py-2 font-mono text-xs transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                     sourceMode === 'upload'
                       ? 'border border-accent/40 bg-accent/10 font-medium text-accent'
                       : 'border border-transparent text-muted hover:border-line hover:bg-panel-2 hover:text-ink'
@@ -682,62 +720,268 @@ export default function App() {
 
               {/* Riwayat Proyek Section */}
               <div className="mt-8 border-t border-line/60 pt-6">
+                {/* Header */}
                 <div className="flex items-center justify-between">
                   <h3 className="font-mono text-[11px] uppercase tracking-[0.16em] text-faint">
-                    Riwayat Proyek Terakhir
+                    Riwayat Proyek
+                    {historyList.length > 0 && (
+                      <span className="ml-2 rounded-md bg-panel-2 px-1.5 py-0.5 text-[10px] text-muted">
+                        {historyList.length}
+                      </span>
+                    )}
                   </h3>
                   <button
                     type="button"
                     onClick={loadHistory}
                     disabled={historyLoading}
-                    className="font-mono text-[10px] text-muted hover:text-ink"
+                    className="inline-flex items-center gap-1.5 font-mono text-[10px] text-muted hover:text-ink disabled:opacity-40"
+                    aria-label="Segarkan daftar riwayat"
                   >
-                    {historyLoading ? 'Memuat…' : 'Segarkan'}
+                    {historyLoading ? (
+                      <>
+                        <span className="h-2.5 w-2.5 animate-spin rounded-full border border-muted border-t-transparent" aria-hidden="true" />
+                        Memuat…
+                      </>
+                    ) : (
+                      <>
+                        <svg viewBox="0 0 14 14" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
+                          <path d="M2.5 7a4.5 4.5 0 108-.5" strokeLinecap="round" />
+                          <path d="M10.5 3.5V6H8" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                        Segarkan
+                      </>
+                    )}
                   </button>
                 </div>
 
-                {historyList.length === 0 ? (
-                  <p className="mt-3 text-xs text-faint">Belum ada proyek yang pernah diproses.</p>
-                ) : (
-                  <div className="mt-3 space-y-2">
-                    {historyList.map((item) => (
-                      <div
-                        key={item.id}
-                        onClick={() => {
-                          getProject(item.id).then(setProject).catch(() => alert('Gagal memuat proyek.'))
-                        }}
-                        className="group flex cursor-pointer items-center justify-between rounded-xl border border-line bg-panel/40 p-3 transition hover:border-accent/40 hover:bg-panel-2"
+                {historyList.length > 0 && (
+                  <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+                    {/* Search */}
+                    <div className="relative col-span-2 min-w-0 sm:col-span-1 sm:flex-1">
+                      <label htmlFor="history-search" className="sr-only">Cari riwayat proyek</label>
+                      <svg
+                        viewBox="0 0 14 14"
+                        className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-faint"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.4"
+                        aria-hidden="true"
                       >
-                        <div className="min-w-0 pr-3">
-                          <p className="truncate text-xs font-medium text-ink group-hover:text-accent">
-                            {item.video_title || item.youtube_url || `Proyek #${item.id}`}
-                          </p>
-                          <div className="mt-1 flex items-center gap-3 font-mono text-[10px] text-faint">
-                            <span>{new Date(item.created_at).toLocaleDateString()}</span>
-                            <span>·</span>
-                            <span>{item.clips_count} klip</span>
-                            <span>·</span>
-                            <span className={item.status === 'ready' ? 'text-ok' : item.status === 'failed' ? 'text-fail' : 'text-accent'}>
-                              {STATUS_LABEL[item.status] || item.status}
-                            </span>
-                          </div>
-                        </div>
+                        <circle cx="6" cy="6" r="4" />
+                        <path d="M9.5 9.5l2.5 2.5" strokeLinecap="round" />
+                      </svg>
+                      <input
+                        id="history-search"
+                        type="search"
+                        value={historySearch}
+                        onChange={(e) => setHistorySearch(e.target.value)}
+                        placeholder="Cari judul atau URL…"
+                        className="h-8 w-full min-w-[140px] rounded-lg border border-line bg-void/50 pl-7 pr-3 font-mono text-[11px] text-ink placeholder:text-faint focus:outline-none focus:ring-1 focus:ring-accent"
+                      />
+                    </div>
 
-                        <div className="flex items-center gap-2">
+                    {/* Status filter */}
+                    <div className="relative w-full sm:w-auto">
+                      <label htmlFor="history-status" className="sr-only">Filter status</label>
+                      <select
+                        id="history-status"
+                        value={historyStatusFilter}
+                        onChange={(e) => setHistoryStatusFilter(e.target.value)}
+                        className="h-8 w-full appearance-none rounded-lg border border-line bg-void/50 pl-3 pr-7 font-mono text-[11px] text-ink focus:outline-none focus:ring-1 focus:ring-accent"
+                      >
+                        <option value="all">Semua status</option>
+                        <option value="ready">Selesai</option>
+                        <option value="active">Sedang diproses</option>
+                        <option value="failed">Gagal</option>
+                      </select>
+                      <svg
+                        viewBox="0 0 10 6"
+                        className="pointer-events-none absolute right-2.5 top-1/2 h-2.5 w-2.5 -translate-y-1/2 text-faint"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        aria-hidden="true"
+                      >
+                        <path d="M1 1l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    </div>
+
+                    {/* Sort */}
+                    <div className="relative w-full sm:w-auto">
+                      <label htmlFor="history-sort" className="sr-only">Urutan</label>
+                      <select
+                        id="history-sort"
+                        value={historySort}
+                        onChange={(e) => setHistorySort(e.target.value)}
+                        className="h-8 w-full appearance-none rounded-lg border border-line bg-void/50 pl-3 pr-7 font-mono text-[11px] text-ink focus:outline-none focus:ring-1 focus:ring-accent"
+                      >
+                        <option value="newest">Terbaru</option>
+                        <option value="oldest">Terlama</option>
+                        <option value="title">Judul A–Z</option>
+                      </select>
+                      <svg
+                        viewBox="0 0 10 6"
+                        className="pointer-events-none absolute right-2.5 top-1/2 h-2.5 w-2.5 -translate-y-1/2 text-faint"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        aria-hidden="true"
+                      >
+                        <path d="M1 1l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    </div>
+                  </div>
+                )}
+
+                {/* Results */}
+                {historyList.length === 0 ? (
+                  /* Empty: no projects at all */
+                  <div className="mt-6 flex flex-col items-center rounded-xl border border-dashed border-line/50 bg-panel/20 py-8 text-center">
+                    <svg viewBox="0 0 32 32" className="h-8 w-8 text-faint" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true">
+                      <rect x="6" y="4" width="20" height="24" rx="2" />
+                      <path d="M11 11h10M11 16h7" strokeLinecap="round" />
+                    </svg>
+                    <p className="mt-3 text-xs font-medium text-muted">Belum ada proyek</p>
+                    <p className="mt-1 text-[11px] text-faint">Analisis video YouTube di atas untuk memulai.</p>
+                  </div>
+                ) : visibleHistory.length === 0 ? (
+                  /* Empty: search / filter produced nothing */
+                  <div className="mt-6 flex flex-col items-center rounded-xl border border-dashed border-line/50 bg-panel/20 py-8 text-center">
+                    <svg viewBox="0 0 32 32" className="h-8 w-8 text-faint" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true">
+                      <circle cx="14" cy="14" r="8" />
+                      <path d="M20 20l6 6" strokeLinecap="round" />
+                      <path d="M11 14h6M14 11v6" strokeLinecap="round" />
+                    </svg>
+                    <p className="mt-3 text-xs font-medium text-muted">Tidak ada hasil</p>
+                    <p className="mt-1 text-[11px] text-faint">Coba ubah pencarian atau filter status.</p>
+                    <button
+                      type="button"
+                      onClick={() => { setHistorySearch(''); setHistoryStatusFilter('all') }}
+                      className="mt-3 font-mono text-[10px] text-accent hover:text-accent-2"
+                    >
+                      Reset filter
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="mt-3 space-y-1.5" role="list" aria-label="Daftar riwayat proyek">
+                      {visibleHistory.map((item) => (
+                        <div
+                          key={item.id}
+                          role="listitem"
+                          onClick={() => {
+                            getProject(item.id).then(setProject).catch(() => alert('Gagal memuat proyek.'))
+                          }}
+                          className="group flex cursor-pointer items-center justify-between rounded-xl border border-line bg-panel/40 px-3 py-2.5 transition hover:border-accent/40 hover:bg-panel-2"
+                        >
+                          <div className="min-w-0 pr-3">
+                            <p className="truncate text-xs font-medium text-ink group-hover:text-accent">
+                              {item.video_title || item.youtube_url || `Proyek #${item.id}`}
+                            </p>
+                            <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono text-[10px] text-faint">
+                              <span>{new Date(item.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+                              <span aria-hidden="true">·</span>
+                              <span>{item.clips_count ?? 0} klip</span>
+                              <span aria-hidden="true">·</span>
+                              <span
+                                className={
+                                  item.status === 'ready'
+                                    ? 'text-ok'
+                                    : item.status === 'failed'
+                                      ? 'text-fail'
+                                      : 'text-accent'
+                                }
+                              >
+                                {STATUS_LABEL[item.status] || item.status}
+                              </span>
+                            </div>
+                          </div>
+
                           <button
                             type="button"
                             onClick={(e) => handleDeleteHistory(e, item.id)}
-                            className="rounded p-1 text-faint hover:text-fail"
+                            className="shrink-0 rounded p-1.5 text-faint opacity-0 transition hover:text-fail group-hover:opacity-100 focus-visible:opacity-100"
                             title="Hapus proyek"
+                            aria-label={`Hapus proyek ${item.video_title || `#${item.id}`}`}
                           >
-                            <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor">
+                            <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" aria-hidden="true">
                               <path d="M3 4.5h10M6 4.5V3a1 1 0 011-1h2a1 1 0 011 1v1.5M12 4.5v9a1 1 0 01-1 1H5a1 1 0 01-1-1v-9" strokeWidth="1.2" strokeLinecap="round" />
                             </svg>
                           </button>
                         </div>
-                      </div>
-                    ))}
-                  </div>
+                      ))}
+                    </div>
+
+                    {/* Pagination */}
+                    {historyPageCount > 1 && (
+                      <nav
+                        className="mt-4 flex items-center justify-between"
+                        aria-label="Paginasi riwayat proyek"
+                      >
+                        <p className="font-mono text-[10px] text-faint">
+                          {(activeHistoryPage - 1) * HISTORY_PAGE_SIZE + 1}–{Math.min(activeHistoryPage * HISTORY_PAGE_SIZE, historyItems.length)} dari {historyItems.length}
+                        </p>
+                        <div className="flex items-center gap-1" role="group" aria-label="Kontrol halaman">
+                          <button
+                            type="button"
+                            onClick={() => setHistoryPage((p) => Math.max(1, p - 1))}
+                            disabled={activeHistoryPage === 1}
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-line bg-panel/40 text-muted transition hover:border-line-2 hover:bg-panel-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-30"
+                            aria-label="Halaman sebelumnya"
+                          >
+                            <svg viewBox="0 0 10 10" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                              <path d="M6.5 2L3.5 5l3 3" strokeLinecap="round" strokeLinejoin="round" />
+                            </svg>
+                          </button>
+
+                          {Array.from({ length: historyPageCount }, (_, i) => i + 1)
+                            .filter((page) => {
+                              if (historyPageCount <= 7) return true
+                              if (page === 1 || page === historyPageCount) return true
+                              if (Math.abs(page - activeHistoryPage) <= 1) return true
+                              return false
+                            })
+                            .reduce((acc, page, idx, arr) => {
+                              if (idx > 0 && page - arr[idx - 1] > 1) acc.push('ellipsis')
+                              acc.push(page)
+                              return acc
+                            }, [])
+                            .map((item, idx) =>
+                              item === 'ellipsis' ? (
+                                <span key={`el-${idx}`} className="px-0.5 font-mono text-[11px] text-faint">…</span>
+                              ) : (
+                                <button
+                                  key={item}
+                                  type="button"
+                                  onClick={() => setHistoryPage(item)}
+                                  aria-label={`Halaman ${item}`}
+                                  aria-current={item === activeHistoryPage ? 'page' : undefined}
+                                  className={`inline-flex h-7 w-7 items-center justify-center rounded-lg font-mono text-[11px] transition ${
+                                    item === activeHistoryPage
+                                      ? 'border border-accent/50 bg-accent/10 font-medium text-accent'
+                                      : 'border border-line bg-panel/40 text-muted hover:border-line-2 hover:bg-panel-2 hover:text-ink'
+                                  }`}
+                                >
+                                  {item}
+                                </button>
+                              ),
+                            )}
+
+                          <button
+                            type="button"
+                            onClick={() => setHistoryPage((p) => Math.min(historyPageCount, p + 1))}
+                            disabled={activeHistoryPage === historyPageCount}
+                            className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-line bg-panel/40 text-muted transition hover:border-line-2 hover:bg-panel-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-30"
+                            aria-label="Halaman berikutnya"
+                          >
+                            <svg viewBox="0 0 10 10" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+                              <path d="M3.5 2L6.5 5l-3 3" strokeLinecap="round" strokeLinejoin="round" />
+                            </svg>
+                          </button>
+                        </div>
+                      </nav>
+                    )}
+                  </>
                 )}
               </div>
             </div>

@@ -313,8 +313,8 @@ export default function Editor({ clip, onBack }) {
     if (!sw || !sh) {
       return { boxW: 300, boxH: Math.round(300 / targetRatio) }
     }
-    const availW = Math.max(160, sw - 32)
-    const availH = Math.max(160, sh - 32)
+    const availW = Math.max(120, sw - (sw < 400 ? 16 : 32))
+    const availH = Math.max(120, sh - (sh < 400 ? 16 : 32))
 
     if (availW / availH > targetRatio) {
       const h = availH
@@ -916,9 +916,9 @@ export default function Editor({ clip, onBack }) {
   }, [duration])
 
   return (
-    <div className="flex h-screen w-full flex-col overflow-hidden bg-void text-ink select-none">
+    <div className="flex min-h-screen h-auto w-full flex-col overflow-x-hidden bg-void text-ink select-none lg:h-screen lg:overflow-hidden">
       {/* 1. Top Header Bar (h-14) */}
-      <header className="flex h-14 shrink-0 items-center justify-between border-b border-zinc-800 bg-zinc-950/95 px-4 z-40">
+      <header className="flex min-h-14 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-zinc-800 bg-zinc-950/95 px-3 py-2 sm:px-4 lg:h-14 lg:flex-nowrap lg:py-0 z-40">
         {/* Kiri: Tombol Kembali, Judul Klip & Badge Rasio */}
         <div className="flex items-center gap-3 min-w-0">
           <button
@@ -929,21 +929,21 @@ export default function Editor({ clip, onBack }) {
             ← Kembali
           </button>
           <div className="flex items-center gap-2.5 min-w-0">
-            <h2 className="truncate text-xs sm:text-sm font-semibold text-zinc-100 max-w-[200px] sm:max-w-xs md:max-w-md" title={clip.title}>
+            <h2 className="truncate text-xs sm:text-sm font-semibold text-zinc-100 max-w-[120px] sm:max-w-xs md:max-w-md" title={clip.title}>
               {clip.title}
             </h2>
-            <span className="shrink-0 rounded-md border border-zinc-700/80 bg-zinc-800/80 px-2 py-0.5 font-mono text-[10px] font-semibold text-accent">
+            <span className="hidden shrink-0 rounded-md border border-zinc-700/80 bg-zinc-800/80 px-2 py-0.5 font-mono text-[10px] font-semibold text-accent sm:inline-block">
               {aspectRatio} • {virtualDims.w}×{virtualDims.h}
             </span>
           </div>
         </div>
 
         {/* Kanan: Pill Auto-Save, Auto-Edit AI & Export MP4 */}
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
           <div className="flex items-center gap-1.5 font-mono text-[11px]">
             <span
               title={saveError || ''}
-              className={`max-w-[140px] truncate ${
+              className={`hidden sm:inline max-w-[140px] truncate ${
                 saveState === 'saved'
                   ? 'text-ok'
                   : saveState === 'saving'
@@ -1002,14 +1002,14 @@ export default function Editor({ clip, onBack }) {
         </div>
       </header>
 
-      {/* 2. Area Utama (2 Kolom: Kiri Studio & Timeline, Kanan Tab Settings) */}
-      <div className="flex flex-1 min-h-0 min-w-0 overflow-hidden">
+      {/* 2. Area Utama (Responsif: Kolom Bertumpuk di Mobile, 2 Kolom di Desktop) */}
+      <div className="flex flex-1 flex-col lg:flex-row min-h-0 min-w-0 overflow-y-auto lg:overflow-hidden">
         {/* Kolom Kiri: Studio Stage + Timeline Multi-Cut */}
-        <div className="flex flex-1 flex-col min-w-0 overflow-hidden">
+        <div className="flex flex-col min-w-0 shrink-0 lg:flex-1 lg:overflow-hidden">
           {/* A. Studio Stage: Background Grid Halus & Bingkai Preview Presisi */}
           <div
             ref={stageRef}
-            className="flex-1 flex flex-col items-center justify-center bg-[#09090b] relative overflow-hidden p-4 select-none"
+            className="flex min-h-[300px] flex-1 flex-col items-center justify-center bg-[#09090b] relative overflow-hidden p-2 sm:p-4 select-none lg:min-h-0"
             style={{
               backgroundImage: 'radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px)',
               backgroundSize: '20px 20px',
@@ -1259,7 +1259,7 @@ export default function Editor({ clip, onBack }) {
           </div>
 
           {/* B. Timeline Multi-Cut Bawah (Tinggi h-44, Toolbar Ringkas & Ruler) */}
-          <div className="h-44 shrink-0 border-t border-zinc-800 bg-zinc-950 p-3 flex flex-col justify-between">
+          <div className="h-auto min-h-44 shrink-0 border-t border-zinc-800 bg-zinc-950 p-2 sm:p-3 flex flex-col justify-between">
             {/* 1. Toolbar Ringkas Atas Timeline */}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
@@ -1299,15 +1299,15 @@ export default function Editor({ clip, onBack }) {
               </div>
 
               {/* Time Indicators */}
-              <div className="flex items-center gap-2 font-mono text-xs">
+              <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 font-mono text-xs">
                 <span className="text-zinc-100 font-semibold">{formatTime(currentTime)}</span>
                 <span className="text-zinc-600">/</span>
                 <span className="text-zinc-500">{formatTime(duration)}</span>
                 <span
-                  className="ml-1 rounded px-1.5 py-0.5 text-[10px] font-bold bg-accent/15 text-accent border border-accent/40"
+                  className="rounded px-1.5 py-0.5 text-[10px] font-bold bg-accent/15 text-accent border border-accent/40"
                   title="Total durasi yang akan diekspor"
                 >
-                  Durasi Final: {formatTime(totalOutputDuration)}
+                  Durasi: {formatTime(totalOutputDuration)}
                 </span>
               </div>
             </div>
@@ -1427,8 +1427,8 @@ export default function Editor({ clip, onBack }) {
           </div>
         </div>
 
-        {/* Kolom Kanan: 3 Tab Panel (Lebar Tetap w-[390px], Scrollable) */}
-        <aside className="w-[390px] shrink-0 border-l border-zinc-800 bg-zinc-900/95 flex flex-col h-full overflow-hidden">
+        {/* Panel Pengaturan: Bertumpuk di bawah stage pada mobile */}
+        <aside className="w-full shrink-0 border-t border-zinc-800 bg-zinc-900/95 flex flex-col min-h-[520px] overflow-hidden lg:w-[390px] lg:h-full lg:border-l lg:border-t-0">
           {/* Tab Navigation Header */}
           <div className="grid grid-cols-3 gap-1 border-b border-zinc-800 p-2 bg-zinc-950/60 shrink-0">
             {[
