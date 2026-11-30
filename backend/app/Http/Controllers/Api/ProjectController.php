@@ -159,6 +159,7 @@ class ProjectController extends Controller
                     $latestJob = $clip->renderJobs->first();
                     return [
                         'id' => $clip->id,
+                        'project_id' => $clip->project_id,
                         'title' => $clip->title,
                         'start_sec' => $clip->start_sec,
                         'end_sec' => $clip->end_sec,

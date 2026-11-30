@@ -388,6 +388,11 @@ export default function Editor({ clip, onBack }) {
     try {
       await prepareClip(currentClip.id, { force: true })
 
+      if (!currentClip.project_id) {
+        setAutoEditing(false)
+        return
+      }
+
       let attempts = 0
       const pollTimer = setInterval(async () => {
         attempts++

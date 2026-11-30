@@ -62,7 +62,8 @@ export async function uploadProject({ videoFile, subtitleFile }) {
 }
 
 export async function getProject(id) {
-  const res = await request(`/projects/${id}`)
+  if (id == null || id === '') throw new Error('ID proyek tidak valid.')
+  const res = await request(`/projects/${encodeURIComponent(id)}`)
   return res.data
 }
 

@@ -263,7 +263,7 @@ export default function App() {
   const anyPreparing = project?.clips?.some((c) => c.prepare_status === 'preparing') ?? false
 
   useEffect(() => {
-    if (!project) return
+    if (!project?.id) return
     if (!shouldKeepPolling(project)) return
 
     let cancelled = false
