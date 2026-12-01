@@ -195,6 +195,36 @@ export function subtitleLayout(position = 'bottom', hookBannerEnabled = false, p
   return { alignment: 2, marginV: Math.round(240 * scale) };
 }
 
+/**
+ * Normalisasi timeline cue agar aman untuk ASS: terapkan offset, buang cue
+ * yang mulai setelah akhir durasi, clamp end ke total durasi, lalu paksa
+ * non-overlap (prev.end <= next.start). Cue yang jadi kosong dibuang.
+ */
+export function normalizeCueTimeline(subtitles, offsetSec = 0, totalDurationSec = null) {
+  if (!Array.isArray(subtitles)) return [];
+  const offset = Number(offsetSec) || 0;
+  const limit = Number(totalDurationSec) > 0 ? Number(totalDurationSec) : null;
+
+  const ordered = subtitles
+    .map(({ start, end, text }) => ({
+      start: Math.max(0, Number(start) + offset),
+      end: Math.max(0, Number(end) + offset),
+      text,
+    }))
+    .filter((c) => Number.isFinite(c.start) && Number.isFinite(c.end))
+    .filter((c) => (limit === null || c.start < limit) && c.end > c.start)
+    .map((c) => (limit === null ? c : { ...c, end: Math.min(c.end, limit) }))
+    .filter((c) => c.end > c.start)
+    .sort((a, b) => a.start - b.start || a.end - b.end);
+
+  for (let i = 1; i < ordered.length; i++) {
+    if (ordered[i].start < ordered[i - 1].end) {
+      ordered[i - 1] = { ...ordered[i - 1], end: ordered[i].start };
+    }
+  }
+  return ordered.filter((c) => c.end > c.start);
+}
+
 /** Serialisasi subtitle ke ASS dasar dengan dukungan highlight kata viral & hook banner bersih. */
 export function toAss(subtitles, {
   fontName = 'Montserrat ExtraBold',
@@ -215,6 +245,7 @@ export function toAss(subtitles, {
   highlightKeywords = [],
   playResX = 1080,
   playResY = 1920,
+  durationSec = null,
 } = {}) {
   const cleanBanner = bannerText ? sanitizeAssText(bannerText).toUpperCase() : null;
   const bannerScale = Number(playResY) > 0 ? Number(playResY) / 1920 : 1;
@@ -249,14 +280,8 @@ Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text`;
     events.push(`Dialogue: 1,0:00:00.00,${assTime(bannerDurationSec || 3600)},Banner,,0,0,0,,${cleanBanner}`);
   }
 
-  const subEvents = subtitles
-    .map(({ start, end, text }) => ({
-      start: Math.max(0, Number(start) + offset),
-      end: Math.max(0, Number(end) + offset),
-      text,
-    }))
-    .filter((c) => c.end > c.start)
-    .map(({ start, end, text }) => {
+  const subEvents = normalizeCueTimeline(subtitles, offset, durationSec)
+     .map(({ start, end, text }) => {
       const clean = sanitizeAssText(text).toUpperCase();
       const words = clean.split(' ').filter(Boolean);
       const processed = words.map((w) => {

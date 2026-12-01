@@ -306,6 +306,7 @@ export async function renderClip({
       highlightKeywords: subtitleConfig.highlight_keywords || [],
       playResX: dims.width,
       playResY: dims.height,
+      durationSec: totalSec,
     });
 
     await write(assPath, assContent);

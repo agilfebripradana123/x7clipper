@@ -302,6 +302,37 @@ test('renderClip menulis ASS dengan PlayRes dinamis dan kalibrasi metrik font un
   }
 });
 
+test('renderClip menormalisasi subtitle bertumpuk di frame terakhir', async () => {
+  const written = [];
+  await renderClip({
+    clip: { ...CLIP, start_sec: 0, end_sec: 10 },
+    renderJobId: 12,
+    config: { trim_start: 0, trim_end: 10, aspect_ratio: '9:16', subtitle: { enabled: true } },
+    subtitles: [
+      { start: 8.0, end: 10.0, text: 'Pertama' },
+      { start: 8.1, end: 10.0, text: 'Kedua' },
+      { start: 8.2, end: 12.0, text: 'Ketiga' },
+      { start: 10.0, end: 12.0, text: 'Dibuang' },
+    ],
+    outputDir: 'D:\\temp\\exports',
+    tempDir: 'D:\\temp\\tmp',
+    makeDir: async () => {},
+    write: async (path, content) => written.push({ path, content }),
+    remove: async () => {},
+    spawnFn: fakeSpawn({ stdout: ['out_time_ms=10000000'] }),
+  });
+
+  const dialogues = written[0].content.split('\n')
+    .filter((line) => line.startsWith('Dialogue: 0'));
+  assert.equal(dialogues.length, 3);
+  assert.ok(dialogues.every((line) => !line.includes('DIBUANG')));
+  for (let i = 1; i < dialogues.length; i++) {
+    const previous = dialogues[i - 1].split(',');
+    const current = dialogues[i].split(',');
+    assert.ok(previous[2] <= current[1], 'ASS cue overlap remains');
+  }
+});
+
 test('renderClip tanpa subtitle tidak menulis ASS', async () => {
   const written = [];
 

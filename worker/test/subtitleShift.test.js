@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { shiftSubtitles, splitViralSubtitles, detectJumpCuts, toSrt, toAss, sanitizeAssText, sanitizeDrawtext, subtitleLayout } from '../src/subtitleShift.js';
+import { shiftSubtitles, splitViralSubtitles, detectJumpCuts, toSrt, toAss, normalizeCueTimeline, sanitizeAssText, sanitizeDrawtext, subtitleLayout } from '../src/subtitleShift.js';
 
 const sampleSegments = [
   { start: 5, end: 9, text: 'Sebelum klip' },
@@ -113,4 +113,65 @@ test('toAss menerapkan offsetSec dan sanitasi bebas artefak 12)}', () => {
 
   assert.ok(ass.includes('Dialogue: 0,0:00:01.50,0:00:03.50,Default,,0,0,0,,HALO TAG {\\c&H0000E6FF&}DUNIA{\\c&H00FFFFFF&}'));
   assert.ok(!ass.includes('12)}'));
+});
+
+test('normalizeCueTimeline memaksa non-overlap saat cue bertumpuk di akhir video', () => {
+  // Kasus glitch: banyak cue mulai di timestamp sama / bertumpuk dekat akhir.
+  const overlapping = [
+    { start: 10.0, end: 11.0, text: 'Satu' },
+    { start: 10.0, end: 11.0, text: 'Dua' },   // start sama -> cue sebelumnya jadi kosong & dibuang
+    { start: 10.5, end: 11.5, text: 'Tiga' },  // bertumpuk -> prev.end di-clamp ke 10.5
+    { start: 11.0, end: 12.0, text: 'Empat' },
+  ];
+  const result = normalizeCueTimeline(overlapping, 0, 12.0);
+
+  assert.ok(result.length >= 1);
+  for (let i = 0; i < result.length; i++) {
+    assert.ok(result[i].end > result[i].start, 'cue tidak boleh kosong');
+    assert.ok(result[i].start < 12.0, 'cue tidak boleh mulai setelah durasi');
+    assert.ok(result[i].end <= 12.0, 'cue tidak boleh melewati durasi');
+    if (i > 0) {
+      assert.ok(result[i - 1].end <= result[i].start, 'cue sebelumnya harus berhenti sebelum cue berikut mulai');
+    }
+  }
+});
+
+test('normalizeCueTimeline membuang cue start >= totalDuration dan clamp end ke durasi', () => {
+  const subs = [
+    { start: 9.0, end: 11.0, text: 'Lewat batas' }, // end 11 > durasi 10 -> clamp ke 10
+    { start: 10.0, end: 12.0, text: 'Mulai di akhir' }, // start >= 10 -> dibuang
+    { start: 12.0, end: 13.0, text: 'Setelah durasi' }, // dibuang
+  ];
+  const result = normalizeCueTimeline(subs, 0, 10.0);
+
+  assert.equal(result.length, 1);
+  assert.deepEqual(result[0], { start: 9.0, end: 10.0, text: 'Lewat batas' });
+});
+
+test('toAss dengan durationSec tidak menghasilkan cue bertumpuk di akhir video', () => {
+  // Simulasi 11 cue yang semuanya menyentuh durasi akibat clamp/offset di frame akhir.
+  const subs = Array.from({ length: 11 }, (_, i) => ({
+    start: 8 + i * 0.2,
+    end: 10 + i * 0.2,
+    text: `Baris ${i + 1}`,
+  }));
+  const ass = toAss(subs, { durationSec: 10 });
+
+  const dialogues = ass.split('\n').filter((l) => l.startsWith('Dialogue: 0'));
+  const parsed = dialogues.map((line) => {
+    const parts = line.split(',');
+    const toSec = (t) => {
+      const [h, m, s] = t.split(':');
+      return Number(h) * 3600 + Number(m) * 60 + Number(s);
+    };
+    return { start: toSec(parts[1]), end: toSec(parts[2]) };
+  });
+
+  for (const cue of parsed) {
+    assert.ok(cue.start < 10, 'cue tidak boleh mulai setelah durasi');
+    assert.ok(cue.end <= 10.001, 'cue tidak boleh melewati durasi');
+  }
+  for (let i = 1; i < parsed.length; i++) {
+    assert.ok(parsed[i - 1].end <= parsed[i].start + 0.001, 'cue bertumpuk terdeteksi di akhir video');
+  }
 });
