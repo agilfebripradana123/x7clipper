@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { shiftSubtitles, splitViralSubtitles, detectJumpCuts, toSrt, toAss, normalizeCueTimeline, sanitizeAssText, sanitizeDrawtext, subtitleLayout } from '../src/subtitleShift.js';
+import { shiftSubtitles, splitViralSubtitles, detectJumpCuts, toSrt, toAss, normalizeCueTimeline, remapSubtitlesToCuts, sanitizeAssText, sanitizeDrawtext, subtitleLayout } from '../src/subtitleShift.js';
 
 const sampleSegments = [
   { start: 5, end: 9, text: 'Sebelum klip' },
@@ -174,4 +174,33 @@ test('toAss dengan durationSec tidak menghasilkan cue bertumpuk di akhir video',
   for (let i = 1; i < parsed.length; i++) {
     assert.ok(parsed[i - 1].end <= parsed[i].start + 0.001, 'cue bertumpuk terdeteksi di akhir video');
   }
+});
+
+test('remapSubtitlesToCuts memetakan ulang subtitle ke timeline hasil multi-cut', () => {
+  const subs = [
+    { start: 0.5, end: 1.5, text: 'Intro dibuang' },
+    { start: 2.0, end: 4.5, text: 'Segmen satu' },
+    { start: 6.0, end: 8.0, text: 'Tengah dibuang' },
+    { start: 10.0, end: 13.5, text: 'Segmen dua' },
+  ];
+  const cuts = [
+    { start: 2.0, end: 5.0 },
+    { start: 10.0, end: 14.0 },
+  ];
+  const remapped = remapSubtitlesToCuts(subs, cuts);
+  assert.deepEqual(remapped, [
+    { start: 0, end: 2.5, text: 'Segmen satu' },
+    { start: 3, end: 6.5, text: 'Segmen dua' },
+  ]);
+});
+
+test('normalizeCueTimeline deduplikasi cue identik dan buang micro-cue < 0.05s', () => {
+  const subs = [
+    { start: 5.0, end: 7.0, text: 'Halo dunia' },
+    { start: 5.0, end: 7.0, text: 'halo dunia' },
+    { start: 9.98, end: 10.0, text: 'Micro' },
+  ];
+  const result = normalizeCueTimeline(subs, 0, 10.0);
+  assert.equal(result.length, 1);
+  assert.deepEqual(result[0], { start: 5.0, end: 7.0, text: 'Halo dunia' });
 });

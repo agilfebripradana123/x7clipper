@@ -200,8 +200,34 @@ export function subtitleLayout(position = 'bottom', hookBannerEnabled = false, p
  * yang mulai setelah akhir durasi, clamp end ke total durasi, lalu paksa
  * non-overlap (prev.end <= next.start). Cue yang jadi kosong dibuang.
  */
+export function remapSubtitlesToCuts(subtitles, cuts) {
+  if (!Array.isArray(subtitles) || !Array.isArray(cuts)) return [];
+  let timelineOffset = 0;
+  const result = [];
+  for (const cut of cuts) {
+    const start = Number(cut.start);
+    const end = Number(cut.end);
+    if (!(end > start)) continue;
+    for (const cue of subtitles) {
+      const cueStart = Number(cue.start);
+      const cueEnd = Number(cue.end);
+      const overlapStart = Math.max(start, cueStart);
+      const overlapEnd = Math.min(end, cueEnd);
+      if (overlapEnd > overlapStart) {
+        result.push({
+          start: rounded(timelineOffset + overlapStart - start),
+          end: rounded(timelineOffset + overlapEnd - start),
+          text: cue.text,
+        });
+      }
+    }
+    timelineOffset += end - start;
+  }
+  return result;
+}
+
 export function normalizeCueTimeline(subtitles, offsetSec = 0, totalDurationSec = null) {
-  if (!Array.isArray(subtitles)) return [];
+  if (!Array.isArray(subtitles)) return []; 
   const offset = Number(offsetSec) || 0;
   const limit = Number(totalDurationSec) > 0 ? Number(totalDurationSec) : null;
 
@@ -217,12 +243,26 @@ export function normalizeCueTimeline(subtitles, offsetSec = 0, totalDurationSec 
     .filter((c) => c.end > c.start)
     .sort((a, b) => a.start - b.start || a.end - b.end);
 
-  for (let i = 1; i < ordered.length; i++) {
-    if (ordered[i].start < ordered[i - 1].end) {
-      ordered[i - 1] = { ...ordered[i - 1], end: ordered[i].start };
+  const deduped = [];
+  for (const cue of ordered) {
+    const prev = deduped[deduped.length - 1];
+    const sameText = prev && String(prev.text).trim().toLowerCase() === String(cue.text).trim().toLowerCase();
+    const nearTime = prev && Math.abs(prev.start - cue.start) < 0.001;
+    if (sameText && nearTime) {
+      prev.end = Math.max(prev.end, cue.end);
+    } else {
+      deduped.push({ ...cue });
     }
   }
-  return ordered.filter((c) => c.end > c.start);
+
+  for (let i = 1; i < deduped.length; i++) {
+    if (deduped[i].start < deduped[i - 1].end) {
+      deduped[i - 1] = { ...deduped[i - 1], end: deduped[i].start };
+    }
+  }
+
+  const MIN_CUE_SEC = 0.05;
+  return deduped.filter((c) => c.end - c.start >= MIN_CUE_SEC);
 }
 
 /** Serialisasi subtitle ke ASS dasar dengan dukungan highlight kata viral & hook banner bersih. */

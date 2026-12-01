@@ -6,7 +6,7 @@ import { spawn } from 'node:child_process';
 import { mkdir, writeFile, unlink } from 'node:fs/promises';
 import { resolve, relative, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { toAss, assColour, assTime, subtitleLayout, sanitizeAssText } from './subtitleShift.js';
+import { toAss, assColour, assTime, subtitleLayout, sanitizeAssText, remapSubtitlesToCuts } from './subtitleShift.js';
 import { getFontNameFromFile, resolveFontName, getFontScaleFactor } from './fonts.js';
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
@@ -291,7 +291,9 @@ export async function renderClip({
     const baseBannerSize = (targetWidth / 1080) * 56;
     const assBannerFontSize = Math.round(baseBannerSize * hookScaleFactor);
 
-    const assContent = toAss(useSubtitles ? activeSubtitles : [], {
+    const remappedSubtitles = useSubtitles ? remapSubtitlesToCuts(activeSubtitles, cuts) : [];
+
+    const assContent = toAss(remappedSubtitles, {
       fontName: process.env.SUBTITLE_FONT || subtitleFontName,
       bannerFontName: hookFontName,
       fontSize: assFontSize,

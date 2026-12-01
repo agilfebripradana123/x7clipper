@@ -369,3 +369,38 @@ test('renderClip melempar error saat ffmpeg exit non-zero', async () => {
     /FFmpeg gagal \(exit 1\): Invalid argument/,
   );
 });
+
+test('renderClip memetakan ulang subtitle untuk multi-cut tanpa bertumpuk atau hilang di akhir', async () => {
+  const written = [];
+  await renderClip({
+    clip: { ...CLIP, start_sec: 0, end_sec: 15 },
+    renderJobId: 13,
+    config: {
+      cuts: [
+        { start: 2, end: 5, active: true },
+        { start: 10, end: 14, active: true },
+      ],
+      aspect_ratio: '9:16',
+      subtitle: { enabled: true },
+    },
+    subtitles: [
+      { start: 0.5, end: 1.5, text: 'Dibuang awal' },
+      { start: 2.0, end: 4.5, text: 'Bagian satu' },
+      { start: 6.0, end: 8.0, text: 'Dibuang tengah' },
+      { start: 10.0, end: 13.5, text: 'Bagian dua' },
+    ],
+    outputDir: 'D:\\temp\\exports',
+    tempDir: 'D:\\temp\\tmp',
+    makeDir: async () => {},
+    write: async (path, content) => written.push({ path, content }),
+    remove: async () => {},
+    spawnFn: fakeSpawn({ stdout: ['out_time_ms=7000000'] }),
+  });
+
+  const dialogues = written[0].content.split('\n').filter((l) => l.startsWith('Dialogue: 0'));
+  assert.equal(dialogues.length, 2);
+  assert.ok(dialogues[0].includes(',0:00:00.00,0:00:02.50,'));
+  assert.ok(dialogues[0].includes('BAGIAN SATU'));
+  assert.ok(dialogues[1].includes(',0:00:03.00,0:00:06.50,'));
+  assert.ok(dialogues[1].includes('BAGIAN DUA'));
+});
