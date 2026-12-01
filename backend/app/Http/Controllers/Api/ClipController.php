@@ -171,6 +171,8 @@ class ClipController extends Controller
 
         $config = array_merge($clip->edit_config_json ?? [], $request->input('edit_config', []));
         $duration = round((float) $clip->end_sec - (float) $clip->start_sec, 3);
+        // Silence snapping (padBefore 2s + padAfter 3s) dapat memperpanjang durasi aktual klip mentah hingga +6s
+        $maxDuration = $duration + 6.0;
         $trimStart = (float) ($config['trim_start'] ?? 0);
         $trimEnd = (float) ($config['trim_end'] ?? $duration);
 
@@ -178,7 +180,7 @@ class ClipController extends Controller
 
         if ($trimEnd <= $trimStart) {
             $errors['edit_config.trim_end'] = 'trim_end harus lebih besar dari trim_start.';
-        } elseif ($trimStart > $duration + 0.5 || $trimEnd > $duration + 0.5) {
+        } elseif ($trimStart > $maxDuration || $trimEnd > $maxDuration) {
             $errors['edit_config.trim_end'] = "Rentang trim melebihi durasi klip ({$duration} detik).";
         }
 
@@ -188,7 +190,7 @@ class ClipController extends Controller
                 $cEnd = (float) ($cut['end'] ?? 0);
                 if ($cEnd <= $cStart) {
                     $errors["edit_config.cuts.{$index}.end"] = 'end potongan harus lebih besar dari start.';
-                } elseif ($cStart > $duration + 0.5 || $cEnd > $duration + 0.5) {
+                } elseif ($cStart > $maxDuration || $cEnd > $maxDuration) {
                     $errors["edit_config.cuts.{$index}.end"] = "Potongan melebihi durasi klip ({$duration} detik).";
                 }
             }

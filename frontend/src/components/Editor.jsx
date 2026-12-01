@@ -114,7 +114,7 @@ function validateRows(rows, duration) {
     const e = Number(r.end)
     if (!Number.isFinite(s) || s < 0) errors[r.id] = 'Waktu awal tidak valid.'
     else if (!Number.isFinite(e) || e < s) errors[r.id] = 'Waktu akhir harus lebih besar atau sama dengan awal.'
-    else if (e > duration + 1.0) errors[r.id] = 'Waktu akhir melebihi durasi klip.'
+    else if (e > duration + 6.0) errors[r.id] = 'Waktu akhir melebihi durasi klip.'
   }
   return errors
 }
