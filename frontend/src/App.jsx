@@ -1,4 +1,5 @@
 import { Component, useEffect, useRef, useState } from 'react'
+import { AlertTriangle, ChevronDown, ChevronLeft, ChevronRight, FileText, Link, ListFilter, PlaySquare, RefreshCw, Search, Trash2, Upload, X } from 'lucide-react'
 import { createProject, getProject, uploadProject, getProjects, deleteProject } from './api'
 import StatusTracker from './components/StatusTracker'
 import ClipList from './components/ClipList'
@@ -23,9 +24,7 @@ class ErrorBoundary extends Component {
       return (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-line bg-panel/80 p-8 text-center shadow-xl backdrop-blur-md">
           <div className="mb-4 grid h-12 w-12 place-items-center rounded-full border border-fail/40 bg-fail/10 text-fail">
-            <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-            </svg>
+            <AlertTriangle className="h-6 w-6" aria-hidden="true" />
           </div>
           <h3 className="font-display text-lg font-semibold text-ink">Terjadi kesalahan pada Editor</h3>
           <p className="mt-2 max-w-md text-sm text-muted">
@@ -117,57 +116,19 @@ function setUrlRoute(projectId, clipId) {
 }
 
 function LinkIcon() {
-  return (
-    <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" aria-hidden="true">
-      <path
-        d="M8.5 11.5l3-3M7 13l-1 1a2.5 2.5 0 01-3.5-3.5l2-2A2.5 2.5 0 018 8M13 7l1-1a2.5 2.5 0 013.5 3.5l-2 2A2.5 2.5 0 0112 12"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinecap="round"
-      />
-    </svg>
-  )
+  return <Link className="h-4 w-4" aria-hidden="true" />
 }
 
 function UploadIcon() {
-  return (
-    <svg viewBox="0 0 20 20" className="h-4 w-4" fill="none" aria-hidden="true">
-      <path
-        d="M3 13.5v2a1.5 1.5 0 001.5 1.5h11a1.5 1.5 0 001.5-1.5v-2M10 3.5v9M6.5 7L10 3.5 13.5 7"
-        stroke="currentColor"
-        strokeWidth="1.4"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
+  return <Upload className="h-4 w-4" aria-hidden="true" />
 }
 
 function VideoFileIcon() {
-  return (
-    <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" aria-hidden="true">
-      <path
-        d="M2.5 3.5h7a1 1 0 011 1v7a1 1 0 01-1 1h-7a1 1 0 01-1-1v-7a1 1 0 011-1zM10.5 6.5l3-2v7l-3-2v-3z"
-        stroke="currentColor"
-        strokeWidth="1.3"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
+  return <PlaySquare className="h-4 w-4" aria-hidden="true" />
 }
 
 function SubtitleFileIcon() {
-  return (
-    <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" aria-hidden="true">
-      <path
-        d="M2.5 3.5h11a1 1 0 011 1v8a1 1 0 01-1 1h-11a1 1 0 01-1-1v-8a1 1 0 011-1zM4.5 9.5h7M4.5 6.5h4"
-        stroke="currentColor"
-        strokeWidth="1.3"
-        strokeLinecap="round"
-      />
-    </svg>
-  )
+  return <FileText className="h-4 w-4" aria-hidden="true" />
 }
 
 function ErrorBox({ title, message }) {
@@ -744,10 +705,7 @@ export default function App() {
                       </>
                     ) : (
                       <>
-                        <svg viewBox="0 0 14 14" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
-                          <path d="M2.5 7a4.5 4.5 0 108-.5" strokeLinecap="round" />
-                          <path d="M10.5 3.5V6H8" strokeLinecap="round" strokeLinejoin="round" />
-                        </svg>
+                        <RefreshCw className="h-3 w-3" aria-hidden="true" />
                         Segarkan
                       </>
                     )}
@@ -759,17 +717,7 @@ export default function App() {
                     {/* Search */}
                     <div className="relative col-span-2 min-w-0 sm:col-span-1 sm:flex-1">
                       <label htmlFor="history-search" className="sr-only">Cari riwayat proyek</label>
-                      <svg
-                        viewBox="0 0 14 14"
-                        className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-faint"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.4"
-                        aria-hidden="true"
-                      >
-                        <circle cx="6" cy="6" r="4" />
-                        <path d="M9.5 9.5l2.5 2.5" strokeLinecap="round" />
-                      </svg>
+                      <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-faint" aria-hidden="true" />
                       <input
                         id="history-search"
                         type="search"
@@ -794,16 +742,7 @@ export default function App() {
                         <option value="active">Sedang diproses</option>
                         <option value="failed">Gagal</option>
                       </select>
-                      <svg
-                        viewBox="0 0 10 6"
-                        className="pointer-events-none absolute right-2.5 top-1/2 h-2.5 w-2.5 -translate-y-1/2 text-faint"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.5"
-                        aria-hidden="true"
-                      >
-                        <path d="M1 1l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
+                      <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-faint" aria-hidden="true" />
                     </div>
 
                     {/* Sort */}
@@ -819,16 +758,7 @@ export default function App() {
                         <option value="oldest">Terlama</option>
                         <option value="title">Judul A–Z</option>
                       </select>
-                      <svg
-                        viewBox="0 0 10 6"
-                        className="pointer-events-none absolute right-2.5 top-1/2 h-2.5 w-2.5 -translate-y-1/2 text-faint"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.5"
-                        aria-hidden="true"
-                      >
-                        <path d="M1 1l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
+                      <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-faint" aria-hidden="true" />
                     </div>
                   </div>
                 )}
@@ -837,21 +767,14 @@ export default function App() {
                 {historyList.length === 0 ? (
                   /* Empty: no projects at all */
                   <div className="mt-6 flex flex-col items-center rounded-xl border border-dashed border-line/50 bg-panel/20 py-8 text-center">
-                    <svg viewBox="0 0 32 32" className="h-8 w-8 text-faint" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true">
-                      <rect x="6" y="4" width="20" height="24" rx="2" />
-                      <path d="M11 11h10M11 16h7" strokeLinecap="round" />
-                    </svg>
+                    <FileText className="h-8 w-8 text-faint" strokeWidth={1.3} aria-hidden="true" />
                     <p className="mt-3 text-xs font-medium text-muted">Belum ada proyek</p>
                     <p className="mt-1 text-[11px] text-faint">Analisis video YouTube di atas untuk memulai.</p>
                   </div>
                 ) : visibleHistory.length === 0 ? (
                   /* Empty: search / filter produced nothing */
                   <div className="mt-6 flex flex-col items-center rounded-xl border border-dashed border-line/50 bg-panel/20 py-8 text-center">
-                    <svg viewBox="0 0 32 32" className="h-8 w-8 text-faint" fill="none" stroke="currentColor" strokeWidth="1.2" aria-hidden="true">
-                      <circle cx="14" cy="14" r="8" />
-                      <path d="M20 20l6 6" strokeLinecap="round" />
-                      <path d="M11 14h6M14 11v6" strokeLinecap="round" />
-                    </svg>
+                    <ListFilter className="h-8 w-8 text-faint" strokeWidth={1.3} aria-hidden="true" />
                     <p className="mt-3 text-xs font-medium text-muted">Tidak ada hasil</p>
                     <p className="mt-1 text-[11px] text-faint">Coba ubah pencarian atau filter status.</p>
                     <button
@@ -904,9 +827,7 @@ export default function App() {
                             title="Hapus proyek"
                             aria-label={`Hapus proyek ${item.video_title || `#${item.id}`}`}
                           >
-                            <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" fill="none" stroke="currentColor" aria-hidden="true">
-                              <path d="M3 4.5h10M6 4.5V3a1 1 0 011-1h2a1 1 0 011 1v1.5M12 4.5v9a1 1 0 01-1 1H5a1 1 0 01-1-1v-9" strokeWidth="1.2" strokeLinecap="round" />
-                            </svg>
+                            <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
                         </div>
                       ))}
@@ -929,9 +850,7 @@ export default function App() {
                             className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-line bg-panel/40 text-muted transition hover:border-line-2 hover:bg-panel-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-30"
                             aria-label="Halaman sebelumnya"
                           >
-                            <svg viewBox="0 0 10 10" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                              <path d="M6.5 2L3.5 5l3 3" strokeLinecap="round" strokeLinejoin="round" />
-                            </svg>
+                            <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
 
                           {Array.from({ length: historyPageCount }, (_, i) => i + 1)
@@ -974,9 +893,7 @@ export default function App() {
                             className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-line bg-panel/40 text-muted transition hover:border-line-2 hover:bg-panel-2 hover:text-ink disabled:cursor-not-allowed disabled:opacity-30"
                             aria-label="Halaman berikutnya"
                           >
-                            <svg viewBox="0 0 10 10" className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
-                              <path d="M3.5 2L6.5 5l-3 3" strokeLinecap="round" strokeLinejoin="round" />
-                            </svg>
+                            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
                         </div>
                       </nav>

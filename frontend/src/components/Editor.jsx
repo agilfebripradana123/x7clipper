@@ -1,4 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  Download,
+  Pause,
+  Play,
+  Scissors,
+  Sparkles,
+  Trash2,
+  Undo2,
+} from 'lucide-react'
 import { getProject, getRenderJob, patchClipConfig, prepareClip, renderClip, regenerateCaption } from '../api'
 
 const FONT_OPTIONS = [
@@ -929,9 +944,10 @@ export default function Editor({ clip, onBack }) {
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex h-8 items-center justify-center rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 text-xs font-medium text-zinc-300 hover:border-zinc-700 hover:bg-zinc-800 transition"
+            className="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-2.5 text-xs font-medium text-zinc-300 hover:border-zinc-700 hover:bg-zinc-800 transition"
           >
-            ← Kembali
+            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+            Kembali
           </button>
           <div className="flex items-center gap-2.5 min-w-0">
             <h2 className="truncate text-xs sm:text-sm font-semibold text-zinc-100 max-w-[120px] sm:max-w-xs md:max-w-md" title={clip.title}>
@@ -991,7 +1007,7 @@ export default function Editor({ clip, onBack }) {
               </>
             ) : (
               <>
-                <span>✨</span>
+                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                 <span className="hidden sm:inline">Auto-Edit AI</span>
               </>
             )}
@@ -1271,35 +1287,48 @@ export default function Editor({ clip, onBack }) {
                 <button
                   type="button"
                   onClick={togglePlay}
-                  className={`${BTN_PRIMARY} h-7 w-16 text-[11px]`}
+                  className={`${BTN_PRIMARY} h-7 w-16 gap-1 text-[11px]`}
                 >
-                  {playing ? 'Jeda' : 'Putar'}
+                  {playing ? (
+                    <>
+                      <Pause className="h-3 w-3" aria-hidden="true" />
+                      Jeda
+                    </>
+                  ) : (
+                    <>
+                      <Play className="h-3 w-3" aria-hidden="true" />
+                      Putar
+                    </>
+                  )}
                 </button>
                 <button
                   type="button"
                   onClick={splitAtPlayhead}
-                  className={`${BTN_GHOST} h-7 text-accent`}
+                  className={`${BTN_GHOST} h-7 gap-1 text-accent`}
                   title="Bagi video di posisi garis waktu (Shortcut: S)"
                 >
-                  ✂ Split (S)
+                  <Scissors className="h-3 w-3" aria-hidden="true" />
+                  Split (S)
                 </button>
                 <button
                   type="button"
                   onClick={deleteSelectedCut}
                   disabled={!selectedCutId}
-                  className={`${BTN_GHOST} h-7 text-fail`}
+                  className={`${BTN_GHOST} h-7 gap-1 text-fail`}
                   title="Hapus atau pulihkan segmen yang dipilih (Shortcut: Del)"
                 >
+                  <Trash2 className="h-3 w-3" aria-hidden="true" />
                   {cuts.find((c) => c.id === selectedCutId)?.active === false ? 'Pulihkan' : 'Hapus'}
                 </button>
                 <button
                   type="button"
                   onClick={handleUndo}
                   disabled={history.length === 0}
-                  className={`${BTN_GHOST} h-7`}
+                  className={`${BTN_GHOST} h-7 gap-1`}
                   title="Batalkan perubahan terakhir (Shortcut: Ctrl+Z)"
                 >
-                  ↶ Undo
+                  <Undo2 className="h-3 w-3" aria-hidden="true" />
+                  Undo
                 </button>
               </div>
 
@@ -1478,8 +1507,18 @@ export default function Editor({ clip, onBack }) {
                         onClick={() => setAgentNotesOpen((prev) => !prev)}
                         className="flex items-center justify-between font-mono text-[10px] uppercase tracking-wider font-bold p-2.5 cursor-pointer hover:bg-white/5 transition"
                       >
-                        <span className={isFallback ? 'text-amber-400' : 'text-accent'}>
-                          {isFallback ? '⚠️ Auto-Editor (Fallback)' : '✨ Auto-Editor Decision'}
+                        <span className={`inline-flex items-center gap-1.5 ${isFallback ? 'text-amber-400' : 'text-accent'}`}>
+                          {isFallback ? (
+                            <>
+                              <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+                              Auto-Editor (Fallback)
+                            </>
+                          ) : (
+                            <>
+                              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                              Auto-Editor Decision
+                            </>
+                          )}
                         </span>
                         <div className="flex items-center gap-2">
                           <button
@@ -1493,7 +1532,11 @@ export default function Editor({ clip, onBack }) {
                           >
                             {autoEditing ? 'Analisis…' : 'Coba Ulang'}
                           </button>
-                          <span>{agentNotesOpen ? '▲' : '▼'}</span>
+                          {agentNotesOpen ? (
+                            <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" />
+                          ) : (
+                            <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
                         </div>
                       </div>
                       {agentNotesOpen && (
@@ -1983,8 +2026,9 @@ export default function Editor({ clip, onBack }) {
                     <a
                       href={`/api/render-jobs/${renderJob.id}/download`}
                       download
-                      className={`${BTN_PRIMARY} w-full py-2.5 text-center text-sm font-bold shadow-md`}
+                      className={`${BTN_PRIMARY} w-full gap-1.5 py-2.5 text-center text-sm font-bold shadow-md`}
                     >
+                      <Download className="h-4 w-4" aria-hidden="true" />
                       Unduh Video Final (.MP4)
                     </a>
                     <button
@@ -2026,8 +2070,10 @@ export default function Editor({ clip, onBack }) {
                     >
                       {regeneratingCaption ? (
                         <span className="h-2.5 w-2.5 animate-spin rounded-full border border-accent/40 border-t-accent" />
-                      ) : null}
-                      <span>{regeneratingCaption ? 'Membuat…' : '✨ Buat Ulang'}</span>
+                      ) : (
+                        <Sparkles className="h-3 w-3" aria-hidden="true" />
+                      )}
+                      <span>{regeneratingCaption ? 'Membuat…' : 'Buat Ulang'}</span>
                     </button>
                   </div>
                   <textarea
@@ -2053,9 +2099,15 @@ export default function Editor({ clip, onBack }) {
                     className={`${BTN_GHOST} w-full mt-2 text-xs font-medium flex items-center justify-center gap-1.5`}
                   >
                     {captionCopied ? (
-                      <span className="text-ok font-bold">✓ Tersalin ke Clipboard!</span>
+                      <span className="inline-flex items-center gap-1.5 text-ok font-bold">
+                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                        Tersalin ke Clipboard!
+                      </span>
                     ) : (
-                      <span>📋 Salin Caption</span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                        Salin Caption
+                      </span>
                     )}
                   </button>
                 </div>

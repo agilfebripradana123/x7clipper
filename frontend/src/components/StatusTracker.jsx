@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { Check, X } from 'lucide-react'
 
 const STAGES = [
   { key: 'queued', label: 'Antrean', hint: 'Menunggu giliran' },
@@ -6,28 +7,6 @@ const STAGES = [
   { key: 'analyzing', label: 'Analisis', hint: 'AI memilih momen' },
   { key: 'ready', label: 'Siap', hint: 'Klip siap ditinjau' },
 ]
-
-function Check() {
-  return (
-    <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" aria-hidden="true">
-      <path
-        d="M3.5 8.5l3 3 6-6"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  )
-}
-
-function Cross() {
-  return (
-    <svg viewBox="0 0 16 16" className="h-4 w-4" fill="none" aria-hidden="true">
-      <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-    </svg>
-  )
-}
 
 const NODE = {
   done: 'border-accent bg-accent text-void',
@@ -84,9 +63,9 @@ export default function StatusTracker({ status }) {
               >
                 {state === 'active' && <span className="stage-pulse" aria-hidden="true" />}
                 {state === 'done' ? (
-                  <Check />
+                  <Check className="h-4 w-4" aria-hidden="true" />
                 ) : state === 'failed' ? (
-                  <Cross />
+                  <X className="h-4 w-4" aria-hidden="true" />
                 ) : (
                   String(i + 1).padStart(2, '0')
                 )}

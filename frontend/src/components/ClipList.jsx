@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Clock, RefreshCw, Scissors, SlidersHorizontal } from 'lucide-react'
 import { prepareClip } from '../api'
 
 const HOOK = {
@@ -73,7 +74,8 @@ function ClipCard({ clip, error, busy, onPrepare, onOpenEditor }) {
             {hookLabel}
           </span>
         </div>
-        <span className="shrink-0 font-mono text-xs text-faint">
+        <span className="inline-flex shrink-0 items-center gap-1 font-mono text-xs text-faint">
+          <Clock className="h-3 w-3" aria-hidden="true" />
           {formatClipDuration(clip.start_sec, clip.end_sec)}
         </span>
       </div>
@@ -99,11 +101,13 @@ function ClipCard({ clip, error, busy, onPrepare, onOpenEditor }) {
       <div className="mt-auto flex items-center justify-between gap-3 pt-4">
         <PrepareBadge status={status} />
         {status === 'ready' ? (
-          <button type="button" onClick={() => onOpenEditor(clip)} className={BTN_PRIMARY}>
+          <button type="button" onClick={() => onOpenEditor(clip)} className={`${BTN_PRIMARY} gap-1.5`}>
+            <SlidersHorizontal className="h-3.5 w-3.5" aria-hidden="true" />
             Buka editor
           </button>
         ) : status === 'failed' ? (
-          <button type="button" onClick={() => onPrepare(clip)} disabled={busy} className={BTN_GHOST}>
+          <button type="button" onClick={() => onPrepare(clip)} disabled={busy} className={`${BTN_GHOST} gap-1.5`}>
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
             Coba lagi
           </button>
         ) : (
@@ -111,15 +115,18 @@ function ClipCard({ clip, error, busy, onPrepare, onOpenEditor }) {
             type="button"
             onClick={() => onPrepare(clip)}
             disabled={preparing}
-            className={BTN_PRIMARY}
+            className={`${BTN_PRIMARY} gap-1.5`}
           >
             {preparing ? (
               <>
-                <Spinner className="mr-2 border-void/40 border-t-void" />
+                <Spinner className="mr-0.5 border-void/40 border-t-void" />
                 Menyiapkan klip…
               </>
             ) : (
-              'Edit Klip'
+              <>
+                <Scissors className="h-3.5 w-3.5" aria-hidden="true" />
+                Edit Klip
+              </>
             )}
           </button>
         )}
