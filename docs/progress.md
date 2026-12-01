@@ -503,3 +503,21 @@ Dokumentasi jejak eksekusi setiap fase sesuai spesifikasi `PRD.md` dan panduan `
   - `npm run build` (frontend) - **PASS** (33 modules, JS 297.91 kB, CSS 45.04 kB).
 - **Status:** Selesai.
 
+
+## [2026-12-01] UI Polish, Mobile Responsive, Fix Auto-Save 422 & Subtitle Akhir Render
+- **Frontend UX:**
+  - Riwayat proyek: pagination 10/halaman, search judul/URL, filter status, sort terbaru/terlama/judul, empty state + reset filter di `frontend/src/App.jsx`.
+  - Guard `getProject(id)` menolak ID kosong (`frontend/src/api.js`), polling berhenti bila `project.id` invalid, Auto-Editor tidak polling bila `clip.project_id` kosong (`Editor.jsx`), dan `ProjectController::show` menyertakan `project_id` pada tiap clip.
+  - Mobile responsive: layout editor jadi vertikal-scroll di bawah `lg`, header wrap, panel kanan full-width; filter riwayat grid 2 kolom; `html { overflow-x: hidden }` (`index.css`).
+  - Adopsi `lucide-react` menggantikan SVG manual & emoji di `App.jsx`, `ClipList.jsx`, `StatusTracker.jsx`, `Editor.jsx`.
+- **Fix auto-save gagal (422):**
+  - Silence snapping memperpanjang klip mentah hingga `+5s`, sehingga validasi `trim_end`/`cuts` (`duration + 0.5s`) menolak payload auto-save.
+  - Batas dinaikkan ke `duration + 6.0` di `backend/app/Http/Controllers/Api/ClipController.php` dan `validateRows` di `Editor.jsx`.
+- **Fix subtitle menumpuk di akhir render:**
+  - `toAss()` kini memakai `normalizeCueTimeline()` (apply offset -> buang `start >= durationSec` -> clamp `end <= durationSec` -> sort -> paksa non-overlap `prev.end <= next.start` -> dedup teks -> buang cue `< 0.05s`).
+  - `renderClip()` me-remap `activeSubtitles` ke timeline `cuts` via `remapSubtitlesToCuts()` sebelum menulis ASS.
+- **Hasil uji:**
+  - `npm test` (worker) - **PASS 102/102**.
+  - `php artisan test` (backend) - **PASS 44/44** (204 assertions).
+  - `npm run build` (frontend) - **PASS**.
+- **Status:** Selesai.
