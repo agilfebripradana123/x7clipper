@@ -127,6 +127,7 @@ const BTN_GHOST = `${BTN} border border-line text-ink hover:border-line-2 hover:
 const DEFAULT_GAMING = {
   split_ratio: 0.35,
   facecam_position: 'top',
+  facecam_focus: { x: 0.5, y: 0.5, zoom: 1.0 },
   facecam_box: { x: 0.02, y: 0.65, w: 0.22, h: 0.30 },
   gameplay_focus: { x: 0.5, y: 0.5, zoom: 1.15 },
   divider_color: '#FFE600',
@@ -137,15 +138,22 @@ function sanitizeGaming(raw) {
   const g = raw && typeof raw === 'object' ? raw : {}
   const box = g.facecam_box && typeof g.facecam_box === 'object' ? g.facecam_box : {}
   const focus = g.gameplay_focus && typeof g.gameplay_focus === 'object' ? g.gameplay_focus : {}
+  const camFocus = g.facecam_focus && typeof g.facecam_focus === 'object' ? g.facecam_focus : {}
   const legacyDiv = g.divider && typeof g.divider === 'object' ? g.divider : {}
   const n = (value, fallback) => Number.isFinite(Number(value)) ? Number(value) : fallback
   const round4 = (value) => Math.round(value * 10000) / 10000
   const w = clamp(round4(n(box.w, DEFAULT_GAMING.facecam_box.w)), 0.08, 1)
   const h = clamp(round4(n(box.h, DEFAULT_GAMING.facecam_box.h)), 0.08, 1)
   const dividerColor = g.divider_color ?? legacyDiv.color
+  const CAM_POS = new Set(['top', 'bottom', 'left', 'right'])
   return {
     split_ratio: round4(clamp(n(g.split_ratio ?? g.facecam_ratio, DEFAULT_GAMING.split_ratio), 0.20, 0.50)),
-    facecam_position: g.facecam_position === 'bottom' ? 'bottom' : 'top',
+    facecam_position: CAM_POS.has(g.facecam_position) ? g.facecam_position : 'top',
+    facecam_focus: {
+      x: round4(clamp(n(camFocus.x, DEFAULT_GAMING.facecam_focus.x), 0, 1)),
+      y: round4(clamp(n(camFocus.y, DEFAULT_GAMING.facecam_focus.y), 0, 1)),
+      zoom: round4(clamp(n(camFocus.zoom, DEFAULT_GAMING.facecam_focus.zoom), 1.0, 2.5)),
+    },
     facecam_box: {
       w, h,
       x: round4(clamp(n(box.x, DEFAULT_GAMING.facecam_box.x), 0, 1 - w)),
@@ -162,7 +170,7 @@ function sanitizeGaming(raw) {
 }
 
 function gamingWithDefaults(raw) {
-  return sanitizeGaming({ ...DEFAULT_GAMING, ...(raw || {}), facecam_box: { ...DEFAULT_GAMING.facecam_box, ...(raw?.facecam_box || {}) }, gameplay_focus: { ...DEFAULT_GAMING.gameplay_focus, ...(raw?.gameplay_focus || {}) } })
+  return sanitizeGaming({ ...DEFAULT_GAMING, ...(raw || {}), facecam_box: { ...DEFAULT_GAMING.facecam_box, ...(raw?.facecam_box || {}) }, facecam_focus: { ...DEFAULT_GAMING.facecam_focus, ...(raw?.facecam_focus || {}) }, gameplay_focus: { ...DEFAULT_GAMING.gameplay_focus, ...(raw?.gameplay_focus || {}) } })
 }
 
 const normalizeGaming = gamingWithDefaults
@@ -219,10 +227,10 @@ export default function Editor({ clip, onBack }) {
   const [saveState, setSaveState] = useState('idle')
   const [saveError, setSaveError] = useState(null)
 
-  // Aspect Ratio: 9:16 | 1:1 | 4:3 | 16:9
+  // Aspect Ratio: 9:16 | 1:1 | 3:4 | 16:9
   const [aspectRatio, setAspectRatio] = useState(() => {
     const ar = clip.edit_config_json?.aspect_ratio
-    return ['9:16', '1:1', '4:3', '16:9'].includes(ar) ? ar : '9:16'
+    return ['9:16', '1:1', '3:4', '16:9'].includes(ar) ? ar : '9:16'
   })
 
   // Dimensi virtual canvas 1:1 identik dengan FFmpeg PlayRes
@@ -230,8 +238,8 @@ export default function Editor({ clip, onBack }) {
     switch (aspectRatio) {
       case '1:1':
         return { w: 1080, h: 1080 }
-      case '4:3':
-        return { w: 1440, h: 1080 }
+      case '3:4':
+        return { w: 1080, h: 1440 }
       case '16:9':
         return { w: 1920, h: 1080 }
       case '9:16':
@@ -353,13 +361,13 @@ export default function Editor({ clip, onBack }) {
   const [videoSize, setVideoSize] = useState({ w: 0, h: 0 })
   const [agentNotesOpen, setAgentNotesOpen] = useState(false)
 
-  // Target aspect ratio float: 9/16, 1/1, 4/3, 16/9
+  // Target aspect ratio float: 9/16, 1/1, 3/4, 16/9
   const targetRatio = useMemo(() => {
     switch (aspectRatio) {
       case '1:1':
         return 1
-      case '4:3':
-        return 4 / 3
+      case '3:4':
+        return 3 / 4
       case '16:9':
         return 16 / 9
       case '9:16':
@@ -430,37 +438,47 @@ export default function Editor({ clip, onBack }) {
       const vw = v.videoWidth
       const vh = v.videoHeight
       const split = g.split_ratio
-      const camH = Math.round(ch * split)
-      const gameplayH = ch - camH
-      const camY = g.facecam_position === 'top' ? 0 : gameplayH
-      const gameplayY = g.facecam_position === 'top' ? camH : 0
+      const isHoriz = g.facecam_position === 'left' || g.facecam_position === 'right'
+      const even = (val) => Math.max(2, Math.round(val / 2) * 2)
+
+      const camW = isHoriz ? even(cw * split) : cw
+      const camH = isHoriz ? ch : even(ch * split)
+      const gameW = isHoriz ? cw - camW : cw
+      const gameH = isHoriz ? ch : ch - camH
+
+      const camX = g.facecam_position === 'right' ? gameW : 0
+      const camY = g.facecam_position === 'bottom' ? gameH : 0
+      const gameX = g.facecam_position === 'left' ? camW : 0
+      const gameY = g.facecam_position === 'top' ? camH : 0
 
       ctx.fillStyle = '#050505'
       ctx.fillRect(0, 0, cw, ch)
 
-      // 1. Facecam cover crop from gaming.facecam_box -> (0, camY, cw, camH)
+      // 1. Facecam cover crop from gaming.facecam_box + facecam_focus
       const b = g.facecam_box
       const boxX = clamp(b.x * vw, 0, vw - 1)
       const boxY = clamp(b.y * vh, 0, vh - 1)
       const boxW = clamp(b.w * vw, 1, vw - boxX)
       const boxH = clamp(b.h * vh, 1, vh - boxY)
-      const camTargetAspect = cw / Math.max(1, camH)
+      const camTargetAspect = camW / Math.max(1, camH)
       const boxAspect = boxW / Math.max(1, boxH)
-      let fSx = boxX
-      let fSy = boxY
-      let fSw = boxW
-      let fSh = boxH
+      let fBaseW = boxW
+      let fBaseH = boxH
       if (boxAspect > camTargetAspect) {
-        fSw = boxH * camTargetAspect
-        fSx = boxX + (boxW - fSw) / 2
+        fBaseW = boxH * camTargetAspect
       } else {
-        fSh = boxW / camTargetAspect
-        fSy = boxY + (boxH - fSh) / 2
+        fBaseH = boxW / camTargetAspect
       }
-      ctx.drawImage(v, fSx, fSy, fSw, fSh, 0, camY, cw, camH)
+      const cf = g.facecam_focus || { x: 0.5, y: 0.5, zoom: 1.0 }
+      const fZoom = Math.max(1, cf.zoom || 1)
+      const fSw = fBaseW / fZoom
+      const fSh = fBaseH / fZoom
+      const fSx = clamp(boxX + (boxW - fSw) * (cf.x ?? 0.5), boxX, boxX + boxW - fSw)
+      const fSy = clamp(boxY + (boxH - fSh) * (cf.y ?? 0.5), boxY, boxY + boxH - fSh)
+      ctx.drawImage(v, fSx, fSy, fSw, fSh, camX, camY, camW, camH)
 
-      // 2. Gameplay cover crop with focus + zoom -> (0, gameplayY, cw, gameplayH)
-      const gameTargetAspect = cw / Math.max(1, gameplayH)
+      // 2. Gameplay cover crop with focus + zoom
+      const gameTargetAspect = gameW / Math.max(1, gameH)
       const videoAspect = vw / vh
       const zoom = Math.max(1, g.gameplay_focus.zoom)
       let gBaseW = vw
@@ -474,13 +492,18 @@ export default function Editor({ clip, onBack }) {
       const gCropH = gBaseH / zoom
       const gSx = clamp((vw - gCropW) * g.gameplay_focus.x, 0, vw - gCropW)
       const gSy = clamp((vh - gCropH) * g.gameplay_focus.y, 0, vh - gCropH)
-      ctx.drawImage(v, gSx, gSy, gCropW, gCropH, 0, gameplayY, cw, gameplayH)
+      ctx.drawImage(v, gSx, gSy, gCropW, gCropH, gameX, gameY, gameW, gameH)
 
       // 3. Divider at seam
       if (g.divider_height > 0) {
-        const seamY = g.facecam_position === 'top' ? camH : gameplayH
         ctx.fillStyle = g.divider_color
-        ctx.fillRect(0, Math.round(seamY - g.divider_height / 2), cw, g.divider_height)
+        if (isHoriz) {
+          const seamX = g.facecam_position === 'left' ? camW : gameW
+          ctx.fillRect(Math.round(seamX - g.divider_height / 2), 0, g.divider_height, ch)
+        } else {
+          const seamY = g.facecam_position === 'top' ? camH : gameH
+          ctx.fillRect(0, Math.round(seamY - g.divider_height / 2), cw, g.divider_height)
+        }
       }
     } catch { /* ignore decode errors */ }
   }
@@ -530,7 +553,7 @@ export default function Editor({ clip, onBack }) {
             setCurrentClip(updated)
 
             const cfg = updated.edit_config_json || {}
-            if (cfg.aspect_ratio && ['9:16', '1:1', '4:3', '16:9'].includes(cfg.aspect_ratio)) {
+            if (cfg.aspect_ratio && ['9:16', '1:1', '3:4', '16:9'].includes(cfg.aspect_ratio)) {
               setAspectRatio(cfg.aspect_ratio)
             }
             if (cfg.crop_x != null) setCropX(round3(cfg.crop_x))
@@ -841,6 +864,7 @@ export default function Editor({ clip, onBack }) {
   // Mini-preview gaming: drag/resize kotak facecam + geser fokus gameplay
   const gamingPreviewRef = useRef(null)
   const gamingDrag = useRef(null)
+  const [lockFacecamAspect, setLockFacecamAspect] = useState(true)
 
   const facecamBoxFromPoint = (clientX, clientY) => {
     const el = gamingPreviewRef.current
@@ -869,15 +893,64 @@ export default function Editor({ clip, onBack }) {
     const pt = facecamBoxFromPoint(e.clientX, e.clientY)
     if (!pt) return
     setGaming((p) => {
-      const box = { ...p.facecam_box }
-      if (d.mode === 'resize') {
-        box.w = clamp(round3(pt.nx - box.x), 0.1, 0.9)
-        box.h = clamp(round3(pt.ny - box.y), 0.1, 0.9)
+      const o = d.origin
+      let { x, y, w, h } = o
+      if (d.mode === 'move') {
+        x = clamp(round3(o.x + (pt.nx - d.startX)), 0, round3(1 - o.w))
+        y = clamp(round3(o.y + (pt.ny - d.startY)), 0, round3(1 - o.h))
       } else {
-        box.x = clamp(round3(d.origin.x + (pt.nx - d.startX)), 0, round3(1 - box.w))
-        box.y = clamp(round3(d.origin.y + (pt.ny - d.startY)), 0, round3(1 - box.h))
+        const right = o.x + o.w
+        const bottom = o.y + o.h
+        if (d.mode === 'se') {
+          w = clamp(round3(pt.nx - o.x), 0.08, round3(1 - o.x))
+          h = clamp(round3(pt.ny - o.y), 0.08, round3(1 - o.y))
+          if (lockFacecamAspect) {
+            const s = Math.min(w, h, 1 - o.x, 1 - o.y)
+            w = round3(Math.max(0.08, s))
+            h = w
+          }
+        } else if (d.mode === 'sw') {
+          const nx = clamp(round3(pt.nx), 0, round3(right - 0.08))
+          w = round3(right - nx)
+          h = clamp(round3(pt.ny - o.y), 0.08, round3(1 - o.y))
+          if (lockFacecamAspect) {
+            const s = Math.min(w, h, right, 1 - o.y)
+            w = round3(Math.max(0.08, s))
+            h = w
+            x = round3(right - w)
+          } else {
+            x = nx
+          }
+        } else if (d.mode === 'ne') {
+          w = clamp(round3(pt.nx - o.x), 0.08, round3(1 - o.x))
+          const ny = clamp(round3(pt.ny), 0, round3(bottom - 0.08))
+          h = round3(bottom - ny)
+          if (lockFacecamAspect) {
+            const s = Math.min(w, h, 1 - o.x, bottom)
+            w = round3(Math.max(0.08, s))
+            h = w
+            y = round3(bottom - h)
+          } else {
+            y = ny
+          }
+        } else if (d.mode === 'nw') {
+          const nx = clamp(round3(pt.nx), 0, round3(right - 0.08))
+          const ny = clamp(round3(pt.ny), 0, round3(bottom - 0.08))
+          w = round3(right - nx)
+          h = round3(bottom - ny)
+          if (lockFacecamAspect) {
+            const s = Math.min(w, h, right, bottom)
+            w = round3(Math.max(0.08, s))
+            h = w
+            x = round3(right - w)
+            y = round3(bottom - h)
+          } else {
+            x = nx
+            y = ny
+          }
+        }
       }
-      return { ...p, facecam_box: box }
+      return { ...p, facecam_box: { x, y, w, h } }
     })
     setSaveState('idle')
   }
@@ -964,7 +1037,7 @@ export default function Editor({ clip, onBack }) {
         clip.id,
         {
           edit_config: {
-            aspect_ratio: ['9:16', '1:1', '4:3', '16:9'].includes(aspectRatio) ? aspectRatio : '9:16',
+            aspect_ratio: ['9:16', '1:1', '3:4', '16:9'].includes(aspectRatio) ? aspectRatio : '9:16',
             crop_x: safeCropX,
             layout_mode: layoutMode,
             gaming: sanitizeGaming(gaming),
@@ -1755,7 +1828,7 @@ export default function Editor({ clip, onBack }) {
                     {[
                       ['9:16', '9:16'],
                       ['1:1', '1:1'],
-                      ['4:3', '4:3'],
+                      ['3:4', '3:4'],
                       ['16:9', '16:9'],
                     ].map(([val, label]) => {
                       const active = aspectRatio === val
@@ -1841,7 +1914,7 @@ export default function Editor({ clip, onBack }) {
                         onPointerDown={handleGamingPointerDown('move')}
                       >
                         <span className="pointer-events-none absolute left-1 top-1 font-mono text-[9px] font-bold text-emerald-300">FACECAM</span>
-                        <span className="absolute bottom-0 right-0 h-3 w-3 cursor-se-resize rounded-tl bg-emerald-400" onPointerDown={handleGamingPointerDown('resize')} />
+                        {['nw', 'ne', 'sw', 'se'].map((handle) => <span key={handle} className={`absolute h-3 w-3 bg-emerald-400 ${handle.includes('n') ? 'top-0' : 'bottom-0'} ${handle.includes('w') ? 'left-0 cursor-nwse-resize' : 'right-0 cursor-nesw-resize'}`} onPointerDown={handleGamingPointerDown(handle)} />)}
                       </div>
                       <span className="pointer-events-none absolute bottom-1 left-2 rounded bg-black/60 px-1 text-[9px] text-zinc-300">Drag facecam · double-click focus</span>
                     </div>
@@ -1850,9 +1923,19 @@ export default function Editor({ clip, onBack }) {
                         <button key={label} type="button" onClick={() => { setGaming((p) => ({ ...p, facecam_box: { ...p.facecam_box, x: Number(x), y: Number(y) } })); setSaveState('idle') }} className="rounded border border-zinc-800 bg-zinc-950/50 px-2 py-1.5 text-[10px] text-zinc-300 hover:border-emerald-400">{label}</button>
                       ))}
                     </div>
-                    <div className="flex gap-1.5">
-                      {['top', 'bottom'].map((pos) => <button key={pos} type="button" onClick={() => { setGaming((p) => ({ ...p, facecam_position: pos })); setSaveState('idle') }} className={`flex-1 rounded border py-1.5 text-[10px] ${gaming.facecam_position === pos ? 'border-emerald-400 text-emerald-300' : 'border-zinc-800 text-zinc-400'}`}>{pos === 'top' ? 'Atas' : 'Bawah'}</button>)}
+                    <div className="grid grid-cols-4 gap-1.5">
+                      {[['top', 'Atas'], ['bottom', 'Bawah'], ['left', 'Kiri'], ['right', 'Kanan']].map(([pos, label]) => <button key={pos} type="button" onClick={() => { setGaming((p) => ({ ...p, facecam_position: pos })); setSaveState('idle') }} className={`rounded border py-1.5 text-[10px] ${gaming.facecam_position === pos ? 'border-emerald-400 text-emerald-300' : 'border-zinc-800 text-zinc-400'}`}>{label}</button>)}
                     </div>
+                    <div className="flex items-center justify-between gap-1.5">
+                      <label className="flex flex-1 items-center gap-1.5 text-[10px] text-zinc-300 cursor-pointer">
+                        <input type="checkbox" checked={lockFacecamAspect} onChange={(e) => setLockFacecamAspect(e.target.checked)} className="rounded border-zinc-700" style={{ accentColor: '#34d399' }} />
+                        Kunci Rasio 16:9
+                      </label>
+                      <button type="button" onClick={() => { setGaming((p) => ({ ...p, facecam_focus: { x: 0.5, y: 0.5, zoom: 1.0 } })); setSaveState('idle') }} className="rounded border border-zinc-800 px-2 py-1 text-[10px] text-zinc-400 hover:border-emerald-400">Reset Fokus</button>
+                    </div>
+                    <label className="block font-mono text-[10px] text-zinc-400">Zoom Facecam: {gaming.facecam_focus.zoom.toFixed(2)}x
+                      <input type="range" min="1" max="2.5" step="0.05" value={gaming.facecam_focus.zoom} onChange={(e) => { setGaming((p) => ({ ...p, facecam_focus: { ...p.facecam_focus, zoom: Number(e.target.value) } })); setSaveState('idle') }} className="mt-1 w-full accent-emerald-400" />
+                    </label>
                     <label className="block font-mono text-[10px] text-zinc-400">Porsi Facecam: {Math.round(gaming.split_ratio * 100)}%
                       <input type="range" min="0.2" max="0.5" step="0.01" value={gaming.split_ratio} onChange={(e) => { setGaming((p) => ({ ...p, split_ratio: Number(e.target.value) })); setSaveState('idle') }} className="mt-1 w-full accent-emerald-400" />
                     </label>

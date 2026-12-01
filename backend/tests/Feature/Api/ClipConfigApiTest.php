@@ -192,6 +192,55 @@ class ClipConfigApiTest extends TestCase
             ->assertJsonPath('data.edit_config_json.gaming.divider_height', 12);
     }
 
+    public function test_accepts_facecam_position_left_and_right(): void
+    {
+        $clip = $this->makeClip();
+
+        foreach (['left', 'right'] as $position) {
+            $this->patchJson("/api/clips/{$clip->id}/config", [
+                'edit_config' => ['gaming' => ['facecam_position' => $position]],
+            ])->assertOk()
+                ->assertJsonPath('data.edit_config_json.gaming.facecam_position', $position);
+        }
+    }
+
+    public function test_normalizes_facecam_focus_and_clamps_to_bounds(): void
+    {
+        $clip = $this->makeClip();
+
+        // Default saat tidak dikirim.
+        $res = $this->patchJson("/api/clips/{$clip->id}/config", [
+            'edit_config' => ['gaming' => ['facecam_position' => 'left']],
+        ])->assertOk();
+
+        $this->assertSame(0.5, $res->json('data.edit_config_json.gaming.facecam_focus.x'));
+        $this->assertSame(0.5, $res->json('data.edit_config_json.gaming.facecam_focus.y'));
+        $this->assertSame(1.0, (float) $res->json('data.edit_config_json.gaming.facecam_focus.zoom'));
+
+        // Out-of-range di-clamp.
+        $res = $this->patchJson("/api/clips/{$clip->id}/config", [
+            'edit_config' => [
+                'gaming' => [
+                    'facecam_focus' => ['x' => -0.5, 'y' => '1.4', 'zoom' => 9],
+                ],
+            ],
+        ])->assertOk();
+
+        $focus = $res->json('data.edit_config_json.gaming.facecam_focus');
+        $this->assertSame(0.0, (float) $focus['x']);
+        $this->assertSame(1.0, (float) $focus['y']);
+        $this->assertSame(2.5, (float) $focus['zoom']);
+    }
+
+    public function test_rejects_invalid_facecam_position(): void
+    {
+        $clip = $this->makeClip();
+
+        $this->patchJson("/api/clips/{$clip->id}/config", [
+            'edit_config' => ['gaming' => ['facecam_position' => 'diagonal']],
+        ])->assertStatus(422)->assertJsonValidationErrors(['edit_config.gaming.facecam_position']);
+    }
+
     public function test_rejects_invalid_layout_mode_and_subtitle_position(): void
     {
         $clip = $this->makeClip();
@@ -218,7 +267,7 @@ class ClipConfigApiTest extends TestCase
     {
         $clip = $this->makeClip();
 
-        foreach (['9:16', '1:1', '4:3', '16:9'] as $ratio) {
+        foreach (['9:16', '1:1', '3:4', '16:9'] as $ratio) {
             $this->patchJson("/api/clips/{$clip->id}/config", [
                 'edit_config' => [
                     'aspect_ratio' => $ratio,

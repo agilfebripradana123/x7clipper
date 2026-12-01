@@ -585,3 +585,26 @@ Dokumentasi jejak eksekusi setiap fase sesuai spesifikasi `PRD.md` dan panduan `
   - `npm test` (worker) - **PASS 114/114**.
   - `npm run build` (frontend) - **PASS** (2198 modules, JS 323.06 kB).
 - **Status:** Selesai.
+
+## [2026-12-01] Fleksibilitas Kamera Gaming (`facecam_focus`, `left/right` hstack, 4-Corner Resize & Lock Ratio)
+- **Backend (`backend/app/Http/Controllers/Api/ClipController.php`):**
+  - `facecam_position` mendukung `'top' | 'bottom' | 'left' | 'right'`.
+  - `facecam_focus` (`{ x, y, zoom }`) dinormalisasi/clamp (`x, y` `[0, 1]`, `zoom` `[1.0, 2.5]`) + validasi.
+- **Worker (`worker/src/renderer.js`, `worker/src/subtitleShift.js`):**
+  - `left/right` memakai `hstack=inputs=2` dengan `camW`/`gameW` genap + `drawbox` divider vertikal.
+  - `[vcam]` mendukung `facecam_focus` (`x, y, zoom`) crop sebelum scale.
+  - `subtitleLayout('seam')` untuk `left/right` otomatis memakai alignment bawah yang aman.
+- **Frontend (`frontend/src/components/Editor.jsx`):**
+  - Kontrol posisi 4 arah (`Atas`, `Bawah`, `Kiri`, `Kanan`), slider Zoom Facecam (`1.0x–2.5x`), tombol Reset Fokus.
+  - Mini-preview 16:9 dengan 4 handle resize sudut (`nw`, `ne`, `sw`, `se`) dan toggle `Kunci Rasio 16:9`.
+  - Live canvas `drawGamingSplit()` mendukung `hstack` kiri/kanan + `facecam_focus` zoom/pan.
+- **Hasil uji:**
+  - `php artisan test` (backend) - **PASS 54/54** (260 assertions).
+  - `npm test` (worker) - **PASS 116/116**.
+  - `npm run build` (frontend) - **PASS** (4.05s).
+- **Status:** Selesai.
+
+## [2026-12-01] Ganti Rasio Aspek `4:3` menjadi `3:4`
+- Backend, worker renderer, frontend editor, dan test sekarang memakai `3:4` dengan dimensi output `1080x1440`.
+- Validasi API tidak lagi menerima `4:3`; pilihan editor dan crop FFmpeg memakai rasio portrait `3:4`.
+- Hasil uji: backend 54/54 PASS, worker 116/116 PASS, frontend build PASS.

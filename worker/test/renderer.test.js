@@ -46,14 +46,14 @@ test('renderClip subtitle_position seam pakai alignment 5 di batas sambungan', a
   assert.ok(written[0].content.includes(',5,40,40,-288,1'));
 });
 
-test('outputDimensions: mendukung 9:16, 1:1, 4:3, 16:9', () => {
+test('outputDimensions: mendukung 9:16, 1:1, 3:4, 16:9', () => {
   assert.deepEqual(outputDimensions('9:16'), { width: 1080, height: 1920 });
   assert.deepEqual(outputDimensions('1:1'), { width: 1080, height: 1080 });
-  assert.deepEqual(outputDimensions('4:3'), { width: 1440, height: 1080 });
+  assert.deepEqual(outputDimensions('3:4'), { width: 1080, height: 1440 });
   assert.deepEqual(outputDimensions('16:9'), { width: 1920, height: 1080 });
 });
 
-test('buildFilters memotong horizontal berdasarkan crop_x untuk 9:16, 1:1, dan 4:3', () => {
+test('buildFilters memotong horizontal berdasarkan crop_x untuk 9:16, 1:1, dan 3:4', () => {
   const f916 = buildFilters({ aspectRatio: '9:16', cropX: 0.25 });
   assert.ok(f916.includes("crop=w='trunc(ih*9/32)*2'"));
   assert.ok(f916.includes("x='trunc((iw-ih*9/16)*0.25)'"));
@@ -63,10 +63,10 @@ test('buildFilters memotong horizontal berdasarkan crop_x untuk 9:16, 1:1, dan 4
   assert.ok(f11.includes('crop=w=ih:h=ih:x=\'trunc((iw-ih)*0.5)\''));
   assert.ok(f11.includes('scale=1080:1080'));
 
-  const f43 = buildFilters({ aspectRatio: '4:3', cropX: 0.75 });
-  assert.ok(f43.includes("crop=w='trunc(ih*2/3)*2'"));
-  assert.ok(f43.includes("x='trunc((iw-ih*4/3)*0.75)'"));
-  assert.ok(f43.includes('scale=1440:1080'));
+  const f34 = buildFilters({ aspectRatio: '3:4', cropX: 0.75 });
+  assert.ok(f34.includes("crop=w='trunc(ih*3/8)*2'"));
+  assert.ok(f34.includes("x='trunc((iw-ih*3/4)*0.75)'"));
+  assert.ok(f34.includes('scale=1080:1440'));
 });
 
 test('buildFilters gaming membuat vstack dimensi genap dan divider', () => {
@@ -112,8 +112,9 @@ test('buildArgs multi-cut memuat -map [outv] dan -map [outa]', () => {
 test('normalizeGamingConfig meng-clamp nilai malformed dan fallback divider_color', () => {
   const norm = normalizeGamingConfig({
     split_ratio: 9,
-    facecam_position: 'left',
+    facecam_position: 'diagonal',
     facecam_box: { x: 0.9, y: -1, w: 0.5, h: 9 },
+    facecam_focus: { x: -0.2, y: 1.5, zoom: 5 },
     gameplay_focus: { x: -0.5, y: 2, zoom: 10 },
     divider_height: 99,
     divider_color: 'red; rm -rf',
@@ -121,6 +122,7 @@ test('normalizeGamingConfig meng-clamp nilai malformed dan fallback divider_colo
   assert.equal(norm.split_ratio, 0.5);
   assert.equal(norm.facecam_position, 'top');
   assert.deepEqual(norm.facecam_box, { w: 0.5, h: 1, x: 0.5, y: 0 });
+  assert.deepEqual(norm.facecam_focus, { x: 0, y: 1, zoom: 2.5 });
   assert.deepEqual(norm.gameplay_focus, { x: 0, y: 1, zoom: 2.5 });
   assert.equal(norm.divider_height, 12);
   assert.equal(norm.divider_color, '#FFE600');
@@ -340,11 +342,11 @@ test('renderClip membedakan Fontname antara hook_font dan subtitle_font serta es
 });
 
 test('renderClip menulis ASS dengan PlayRes dinamis dan kalibrasi metrik font untuk semua aspect ratio', async () => {
-  const ratios = ['9:16', '1:1', '4:3', '16:9'];
+  const ratios = ['9:16', '1:1', '3:4', '16:9'];
   const expectedDims = {
     '9:16': { w: 1080, h: 1920 },
     '1:1': { w: 1080, h: 1080 },
-    '4:3': { w: 1440, h: 1080 },
+    '3:4': { w: 1080, h: 1440 },
     '16:9': { w: 1920, h: 1080 },
   };
 
@@ -490,4 +492,38 @@ test('renderClip memetakan ulang subtitle untuk multi-cut tanpa bertumpuk atau h
   assert.ok(dialogues[0].includes('BAGIAN SATU'));
   assert.ok(dialogues[1].includes(',0:00:03.00,0:00:06.50,'));
   assert.ok(dialogues[1].includes('BAGIAN DUA'));
+});
+
+test('buildFilters gaming left membuat hstack=inputs=2, camW/gameW genap, dan drawbox vertikal', () => {
+  const filter = buildFilters({
+    aspectRatio: '9:16',
+    layoutMode: 'gaming_split',
+    gaming: {
+      split_ratio: 0.35,
+      facecam_position: 'left',
+      facecam_box: { x: 0.7, y: 0, w: 0.3, h: 0.3 },
+      gameplay_focus: { x: 0.5, y: 0.5, zoom: 1 },
+      divider_height: 4,
+      divider_color: '#FFE600',
+    },
+  });
+  // 1080 * 0.35 = 378 (even), gameW = 1080 - 378 = 702 (even)
+  assert.ok(filter.includes('scale=378:1920:force_original_aspect_ratio=increase:flags=lanczos,crop=378:1920[cam]'));
+  assert.ok(filter.includes('scale=702:1920:flags=lanczos[game]'));
+  assert.ok(filter.includes('[cam][game]hstack=inputs=2'));
+  assert.ok(filter.includes('drawbox=x=376:y=0:w=4:h=1920:color=#FFE600:t=fill'));
+});
+
+test('buildFilters gaming facecam_focus zoom > 1 mem-crop area lebih sempit di dalam facecam_box', () => {
+  const filter = buildFilters({
+    aspectRatio: '9:16',
+    layoutMode: 'gaming_split',
+    gaming: {
+      split_ratio: 0.35,
+      facecam_position: 'top',
+      facecam_box: { x: 0.1, y: 0.1, w: 0.4, h: 0.4 },
+      facecam_focus: { x: 0.6, y: 0.4, zoom: 1.5 },
+    },
+  });
+  assert.ok(filter.includes("crop=w='iw*0.4':h='ih*0.4':x='iw*0.1':y='ih*0.1',crop=w='iw/1.5':h='ih/1.5':x='clamp(iw*0.6-ow/2,0,iw-ow)':y='clamp(ih*0.4-oh/2,0,ih-oh)'"));
 });

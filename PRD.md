@@ -68,7 +68,7 @@ Sistem mengekstrak transkrip bertimestamp, mengirimkannya ke LLM melalui **9rout
 - Timestamp subtitle dipotong sesuai rentang klip dan digeser mundur sebesar `start_sec` sehingga selalu dimulai di `00:00`.
 
 ### FR-4: Web Video Editor (Studio Layout & AI Auto-Editor)
-- **Multi-Aspect Ratio Canvas:** Pemilih rasio aspek video (`9:16`, `1:1`, `4:3`, `16:9`) dengan adaptasi geometri Canvas Preview secara dinamis.
+- **Multi-Aspect Ratio Canvas:** Pemilih rasio aspek video (`9:16`, `1:1`, `3:4`, `16:9`) dengan adaptasi geometri Canvas Preview secara dinamis.
 - **Full Crop & Blur Background:** Mode `blur_bg` menampilkan background video blur + redup (`gblur=sigma=35,eq=brightness=-0.12` di FFmpeg dan layer video blur di preview browser) dengan video asli utuh di tengah. Mode `full_crop` mendukung pan horizontal `crop_x` (0.0 - 1.0).
 - **6 Pilihan Font Viral & Pemilih Terpisah:** Tersedia 6 font open-source tebal (Montserrat ExtraBold, Poppins Black, Anton, Bebas Neue, Oswald Bold, Plus Jakarta Sans ExtraBold) yang dapat dipilih terpisah untuk `hook_font` (banner) dan `subtitle_font` (takarir), identik 100% antara `@font-face` browser dan `libass` FFmpeg.
 - **Posisi Subtitle Vertikal & Ukuran Font:** Pilihan 3 posisi (Atas/Tengah/Bawah) dengan margin aman otomatis di bawah Hook Banner saat posisi Atas aktif. Kontrol ukuran font `subtitle_font_size` (32 - 96, default 64) dengan preset cepat (Kecil 44, Sedang 64, Besar 78, Jumbo 92) dan skala proporsional presisi preview vs render.

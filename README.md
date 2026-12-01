@@ -34,7 +34,7 @@ Ubah video YouTube atau berkas video panjang menjadi klip video pendek (TikTok, 
   - Video track dengan *trim handle* kiri/kanan pada setiap segmen aktif, klik untuk seleksi segmen, dan tampilan arsir redup untuk segmen nonaktif (auto-skip saat pemutaran).
   - Mini subtitle track di bawah video track untuk memandu titik potong di antara jeda kalimat.
 - **Canvas Preview Dinamis:**
-  - Pratinjau langsung 4 rasio aspek (`9:16`, `1:1`, `4:3`, `16:9`).
+  - Pratinjau langsung 4 rasio aspek (`9:16`, `1:1`, `3:4`, `16:9`).
   - Mode **Blur Background (`blur_bg`)**: Layer video blur sekunder di belakang (`blur-xl brightness-75`) yang sinkron dengan video utama di tengah.
   - Mode **Full Crop**: Drag-to-pan langsung pada canvas untuk menggeser posisi horizontal `crop_x`.
 - **Panel Bertab Rapi:**

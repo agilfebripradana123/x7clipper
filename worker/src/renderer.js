@@ -28,16 +28,24 @@ export function normalizeGamingConfig(gaming = {}) {
   const source = gaming && typeof gaming === 'object' ? gaming : {};
   const boxSource = source.facecam_box && typeof source.facecam_box === 'object' ? source.facecam_box : {};
   const focusSource = source.gameplay_focus && typeof source.gameplay_focus === 'object' ? source.gameplay_focus : {};
+  const camFocusSource = source.facecam_focus && typeof source.facecam_focus === 'object' ? source.facecam_focus : {};
   const w = clamp(Number(boxSource.w) || 0.08, 0.08, 1);
   const h = clamp(Number(boxSource.h) || 0.08, 0.08, 1);
+  const validPositions = ['top', 'bottom', 'left', 'right'];
+  const facecam_position = validPositions.includes(source.facecam_position) ? source.facecam_position : 'top';
   return {
     ...source,
     split_ratio: clamp(Number(source.split_ratio) || 0.35, 0.20, 0.50),
-    facecam_position: source.facecam_position === 'bottom' ? 'bottom' : 'top',
+    facecam_position,
     facecam_box: {
       w, h,
       x: clamp(Number(boxSource.x) || 0, 0, 1 - w),
       y: clamp(Number(boxSource.y) || 0, 0, 1 - h),
+    },
+    facecam_focus: {
+      x: clamp(Number(camFocusSource.x ?? 0.5), 0, 1),
+      y: clamp(Number(camFocusSource.y ?? 0.5), 0, 1),
+      zoom: clamp(Number(camFocusSource.zoom ?? 1), 1.0, 2.5),
     },
     gameplay_focus: {
       x: clamp(Number(focusSource.x) || 0.5, 0, 1),
@@ -54,8 +62,8 @@ export function outputDimensions(aspectRatio) {
   switch (aspectRatio) {
     case '1:1':
       return { width: 1080, height: 1080 };
-    case '4:3':
-      return { width: 1440, height: 1080 };
+    case '3:4':
+      return { width: 1080, height: 1440 };
     case '16:9':
       return { width: 1920, height: 1080 };
     case '9:16':
@@ -85,19 +93,36 @@ export function buildFilters({
   if (layoutMode === 'gaming_split' && gaming?.facecam_box) {
     const safeGaming = normalizeGamingConfig(gaming);
     const ratio = safeGaming.split_ratio;
-    const camH = Math.floor((dims.height * ratio) / 2) * 2;
-    const gameH = dims.height - camH;
+    const isHorizontal = safeGaming.facecam_position === 'left' || safeGaming.facecam_position === 'right';
+    const camW = isHorizontal ? Math.floor((dims.width * ratio) / 2) * 2 : dims.width;
+    const gameW = isHorizontal ? dims.width - camW : dims.width;
+    const camH = isHorizontal ? dims.height : Math.floor((dims.height * ratio) / 2) * 2;
+    const gameH = isHorizontal ? dims.height : dims.height - camH;
     const box = safeGaming.facecam_box;
+    const camFocus = safeGaming.facecam_focus;
+    const camFocusCrop = camFocus.zoom > 1
+      ? `,crop=w='iw/${camFocus.zoom}':h='ih/${camFocus.zoom}':x='clamp(iw*${camFocus.x}-ow/2,0,iw-ow)':y='clamp(ih*${camFocus.y}-oh/2,0,ih-oh)'`
+      : '';
+    const camFilter = `[vcam]crop=w='iw*${box.w}':h='ih*${box.h}':x='iw*${box.x}':y='ih*${box.y}'${camFocusCrop},scale=${camW}:${camH}:force_original_aspect_ratio=increase:flags=lanczos,crop=${camW}:${camH}[cam]`;
     const focus = safeGaming.gameplay_focus;
     const zoom = focus.zoom;
-    const camFilter = `[vcam]crop=w='iw*${box.w}':h='ih*${box.h}':x='iw*${box.x}':y='ih*${box.y}',scale=${dims.width}:${camH}:force_original_aspect_ratio=increase:flags=lanczos,crop=${dims.width}:${camH}[cam]`;
-    const gameWExpr = `min(iw,ih*${dims.width}/${gameH})/${zoom}`;
-    const gameHExpr = `min(ih,iw*${gameH}/${dims.width})/${zoom}`;
-    const gameFilter = `[vgame]crop=w='${gameWExpr}':h='${gameHExpr}':x='clamp(iw*${focus.x}-ow/2,0,iw-ow)':y='clamp(ih*${focus.y}-oh/2,0,ih-oh)',scale=${dims.width}:${gameH}:flags=lanczos[game]`;
-    const stack = safeGaming.facecam_position === 'bottom' ? '[game][cam]vstack=inputs=2' : '[cam][game]vstack=inputs=2';
+    const gameWExpr = `min(iw,ih*${gameW}/${gameH})/${zoom}`;
+    const gameHExpr = `min(ih,iw*${gameH}/${gameW})/${zoom}`;
+    const gameFilter = `[vgame]crop=w='${gameWExpr}':h='${gameHExpr}':x='clamp(iw*${focus.x}-ow/2,0,iw-ow)':y='clamp(ih*${focus.y}-oh/2,0,ih-oh)',scale=${gameW}:${gameH}:flags=lanczos[game]`;
     const divH = safeGaming.divider_height;
-    const divY = (safeGaming.facecam_position === 'bottom' ? gameH : camH) - Math.floor(divH / 2);
-    const div = divH > 0 ? `,drawbox=x=0:y=${divY}:w=iw:h=${divH}:color=${safeGaming.divider_color}:t=fill` : '';
+    let stack;
+    let div = '';
+    if (isHorizontal) {
+      const isLeft = safeGaming.facecam_position === 'left';
+      stack = isLeft ? '[cam][game]hstack=inputs=2' : '[game][cam]hstack=inputs=2';
+      const seamX = (isLeft ? camW : gameW) - Math.floor(divH / 2);
+      div = divH > 0 ? `,drawbox=x=${seamX}:y=0:w=${divH}:h=${dims.height}:color=${safeGaming.divider_color}:t=fill` : '';
+    } else {
+      const isBottom = safeGaming.facecam_position === 'bottom';
+      stack = isBottom ? '[game][cam]vstack=inputs=2' : '[cam][game]vstack=inputs=2';
+      const divY = (isBottom ? gameH : camH) - Math.floor(divH / 2);
+      div = divH > 0 ? `,drawbox=x=0:y=${divY}:w=iw:h=${divH}:color=${safeGaming.divider_color}:t=fill` : '';
+    }
     chain = `[0:v]split=2[vcam][vgame];${camFilter};${gameFilter};${stack}${div}`;
   } else if (isBlur) {
     chain = `[0:v]split=2[bg][fg];` +
@@ -108,8 +133,8 @@ export function buildFilters({
     chain = 'scale=1920:1080:force_original_aspect_ratio=decrease:flags=lanczos,pad=1920:1080:(ow-iw)/2:(oh-ih)/2';
   } else if (aspectRatio === '1:1') {
     chain = `crop=w=ih:h=ih:x='trunc((iw-ih)*${x})':y=0,scale=1080:1080:flags=lanczos`;
-  } else if (aspectRatio === '4:3') {
-    chain = `crop=w='trunc(ih*2/3)*2':h=ih:x='trunc((iw-ih*4/3)*${x})':y=0,scale=1440:1080:flags=lanczos`;
+  } else if (aspectRatio === '3:4') {
+    chain = `crop=w='trunc(ih*3/8)*2':h=ih:x='trunc((iw-ih*3/4)*${x})':y=0,scale=1080:1440:flags=lanczos`;
   } else {
     // Default 9:16
     chain = `crop=w='trunc(ih*9/32)*2':h=ih:x='trunc((iw-ih*9/16)*${x})':y=0,scale=1080:1920:flags=lanczos`;
