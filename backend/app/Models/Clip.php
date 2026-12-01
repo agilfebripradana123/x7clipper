@@ -18,6 +18,7 @@ class Clip extends Model
         'end_sec',
         'viral_score',
         'hook_type',
+        'moment_type',
         'ai_reason',
         'suggested_caption',
         'raw_clip_path',

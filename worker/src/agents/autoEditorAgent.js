@@ -35,6 +35,7 @@ export async function runAutoEditorAgent({
   const framing = await determineFramingFn(framesBase64, clipTitle, {
     fallbackLayout: autoEditMeta.recommended_layout || 'full_crop',
     fallbackCropX: 0.5,
+    contentMode: clipMeta.content_mode || 'standard',
   });
   log(`[AutoEditorAgent] Framing: layout=${framing.layout_mode}, crop_x=${framing.crop_x} (${framing.framing_reason})`);
 
@@ -51,10 +52,12 @@ export async function runAutoEditorAgent({
   // cuts diinisialisasi 1 segmen utuh [0..durationSec] agar tidak terpotong-potong otomatis
   const defaultWholeCut = [{ start: 0, end: Number(durationSec.toFixed(3)), active: true }];
 
+  const isGaming = clipMeta.content_mode === 'gaming' && framing.layout_mode === 'gaming_split' && framing.has_facecam;
   const editConfig = {
     aspect_ratio: '9:16',
-    crop_x: framing.crop_x,
-    layout_mode: framing.layout_mode === 'blur_bg' ? 'blur' : 'crop',
+    crop_x: framing.crop_x ?? 0.5,
+    layout_mode: isGaming ? 'gaming_split' : (framing.layout_mode === 'blur_bg' ? 'blur' : 'crop'),
+    ...(isGaming ? { gaming: { split_ratio: 0.35, facecam_position: 'top', facecam_box: framing.facecam_box, gameplay_focus: framing.gameplay_focus, divider_color: '#FFE600', divider_height: 4 } } : {}),
     preset: framing.layout_mode === 'blur_bg' ? 'podcast' : 'hormozi',
     hook_banner: {
       enabled: true,
@@ -65,7 +68,7 @@ export async function runAutoEditorAgent({
     trim_end: Number(durationSec.toFixed(3)),
     subtitle: {
       enabled: true,
-      position: framing.layout_mode === 'blur_bg' ? 'bottom' : 'middle',
+      position: isGaming ? 'seam' : (framing.layout_mode === 'blur_bg' ? 'bottom' : 'middle'),
       font_size: framing.layout_mode === 'blur_bg' ? 42 : 50,
       color: '#FFFFFF',
       highlight_color: '#FFE600',

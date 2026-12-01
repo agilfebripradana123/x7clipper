@@ -43,6 +43,7 @@ class ProjectApiTest extends TestCase
 
         $response->assertStatus(201)
             ->assertJsonPath('data.status', 'queued')
+            ->assertJsonPath('data.content_mode', 'regular')
             ->assertJsonPath('data.youtube_url', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
 
         $projectId = $response->json('data.id');
@@ -59,6 +60,19 @@ class ProjectApiTest extends TestCase
         $this->assertSame('analyze_project', $job['type']);
         $this->assertSame($projectId, $job['project_id']);
         $this->assertSame(1, $job['attempt']);
+        $this->assertSame('regular', $job['content_mode']);
+    }
+
+        public function test_gaming_content_mode_is_saved_and_sent_to_job(): void
+    {
+        $response = $this->postJson('/api/projects', [
+            'youtube_url' => 'https://youtu.be/dQw4w9WgXcQ',
+            'content_mode' => 'gaming',
+        ]);
+
+        $response->assertCreated()->assertJsonPath('data.content_mode', 'gaming');
+        $this->assertDatabaseHas('projects', ['id' => $response->json('data.id'), 'content_mode' => 'gaming']);
+        $this->assertSame('gaming', json_decode(Redis::connection()->lrange('x7:jobs', 0, -1)[0], true)['content_mode']);
     }
 
     public function test_short_youtu_be_and_live_urls_are_accepted(): void

@@ -221,7 +221,7 @@ export async function prepareClip(job, {
         clipPath,
         durationSec: clipDur,
         shiftedSubtitles: subtitles,
-        clipMeta: clip,
+        clipMeta: { ...clip, content_mode: project.content_mode },
         tmpDir: resolve(projectRoot, 'storage/tmp'),
         log,
       });

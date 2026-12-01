@@ -142,6 +142,7 @@ function ErrorBox({ title, message }) {
 
 export default function App() {
   const [sourceMode, setSourceMode] = useState('youtube') // 'youtube' | 'upload'
+  const [contentMode, setContentMode] = useState('regular') // 'regular' | 'gaming'
   const [url, setUrl] = useState('')
   const [videoFile, setVideoFile] = useState(null)
   const [subtitleFile, setSubtitleFile] = useState(null)
@@ -267,7 +268,7 @@ export default function App() {
     setFatalError(null)
     setCreating(true)
     try {
-      const data = await createProject(value)
+      const data = await createProject(value, contentMode)
       setProject(data)
       loadHistory()
     } catch (err) {
@@ -505,6 +506,41 @@ export default function App() {
                   noValidate
                 >
                   <div className="relative rounded-2xl border border-line bg-panel/70 p-2 shadow-2xl backdrop-blur-sm sm:p-2.5">
+                    <div className="mb-2 flex flex-wrap items-center gap-1.5 px-1">
+                      <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-faint">
+                        Mode Konten:
+                      </span>
+                      <div role="radiogroup" aria-label="Mode konten" className="inline-flex rounded-lg border border-line bg-void/60 p-0.5">
+                        <button
+                          type="button"
+                          role="radio"
+                          aria-checked={contentMode === 'regular'}
+                          onClick={() => setContentMode('regular')}
+                          disabled={creating}
+                          className={`rounded-md px-2.5 py-1 font-mono text-[11px] transition ${
+                            contentMode === 'regular'
+                              ? 'bg-accent/15 font-medium text-accent'
+                              : 'text-muted hover:text-ink'
+                          }`}
+                        >
+                          Podcast / Regular
+                        </button>
+                        <button
+                          type="button"
+                          role="radio"
+                          aria-checked={contentMode === 'gaming'}
+                          onClick={() => setContentMode('gaming')}
+                          disabled={creating}
+                          className={`rounded-md px-2.5 py-1 font-mono text-[11px] transition ${
+                            contentMode === 'gaming'
+                              ? 'bg-emerald-500/15 font-medium text-emerald-400'
+                              : 'text-muted hover:text-ink'
+                          }`}
+                        >
+                          Gaming (Facecam + Momen)
+                        </button>
+                      </div>
+                    </div>
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                       <div className="relative flex-1">
                         <label htmlFor="yt-url" className="sr-only">
@@ -798,9 +834,16 @@ export default function App() {
                           className="group flex cursor-pointer items-center justify-between rounded-xl border border-line bg-panel/40 px-3 py-2.5 transition hover:border-accent/40 hover:bg-panel-2"
                         >
                           <div className="min-w-0 pr-3">
-                            <p className="truncate text-xs font-medium text-ink group-hover:text-accent">
-                              {item.video_title || item.youtube_url || `Proyek #${item.id}`}
-                            </p>
+                            <div className="flex items-center gap-2">
+                              <p className="truncate text-xs font-medium text-ink group-hover:text-accent">
+                                {item.video_title || item.youtube_url || `Proyek #${item.id}`}
+                              </p>
+                              {item.content_mode === 'gaming' && (
+                                <span className="shrink-0 rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-emerald-400">
+                                  GAMING
+                                </span>
+                              )}
+                            </div>
                             <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono text-[10px] text-faint">
                               <span>{new Date(item.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
                               <span aria-hidden="true">·</span>

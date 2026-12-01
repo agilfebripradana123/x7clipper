@@ -9,6 +9,7 @@ use App\Models\Project;
 use App\Support\JobQueue;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Throwable;
 
 class ProjectController extends Controller
@@ -25,6 +26,7 @@ class ProjectController extends Controller
                 'id' => $p->id,
                 'source_type' => $p->source_type,
                 'youtube_url' => $p->youtube_url,
+                'content_mode' => $p->content_mode,
                 'video_title' => $p->video_title,
                 'duration_sec' => $p->duration_sec,
                 'status' => $p->status,
@@ -48,6 +50,7 @@ class ProjectController extends Controller
     {
         $project = Project::create([
             'youtube_url' => $request->validated('youtube_url'),
+            'content_mode' => $request->validated('content_mode', 'regular'),
             'status' => 'queued',
         ]);
 
@@ -55,6 +58,7 @@ class ProjectController extends Controller
             JobQueue::push('analyze_project', [
                 'project_id' => $project->id,
                 'attempt' => 1,
+                'content_mode' => $project->content_mode,
             ]);
         } catch (Throwable $e) {
             $project->update([
@@ -69,6 +73,7 @@ class ProjectController extends Controller
             'data' => [
                 'id' => $project->id,
                 'youtube_url' => $project->youtube_url,
+                'content_mode' => $project->content_mode,
                 'status' => $project->status,
                 'created_at' => $project->created_at?->toISOString(),
             ],
@@ -80,10 +85,12 @@ class ProjectController extends Controller
         $validated = $request->validate([
             'video' => ['required', 'file', 'mimes:mp4,mov,m4v', 'max:512000'], // maks 500MB
             'subtitle' => ['required', 'file', 'max:10240'], // maks 10MB (vtt/srt)
+            'content_mode' => ['sometimes', 'string', Rule::in(['regular', 'gaming'])],
         ]);
 
         $project = Project::create([
             'source_type' => 'upload',
+            'content_mode' => $request->input('content_mode', 'regular'),
             'video_title' => pathinfo($request->file('video')->getClientOriginalName(), PATHINFO_FILENAME),
             'status' => 'queued',
         ]);
@@ -116,6 +123,7 @@ class ProjectController extends Controller
                 'video_path' => $videoRelPath,
                 'subtitle_path' => $subRelPath,
                 'attempt' => 1,
+                'content_mode' => $project->content_mode,
             ]);
         } catch (Throwable $e) {
             $project->update([
@@ -130,6 +138,7 @@ class ProjectController extends Controller
             'data' => [
                 'id' => $project->id,
                 'source_type' => $project->source_type,
+                'content_mode' => $project->content_mode,
                 'video_title' => $project->video_title,
                 'status' => $project->status,
                 'created_at' => $project->created_at?->toISOString(),
@@ -148,6 +157,7 @@ class ProjectController extends Controller
             'data' => [
                 'id' => $project->id,
                 'source_type' => $project->source_type,
+                'content_mode' => $project->content_mode,
                 'youtube_url' => $project->youtube_url,
                 'local_video_path' => $project->local_video_path,
                 'video_title' => $project->video_title,
@@ -165,6 +175,7 @@ class ProjectController extends Controller
                         'end_sec' => $clip->end_sec,
                         'viral_score' => $clip->viral_score,
                         'hook_type' => $clip->hook_type,
+                        'moment_type' => $clip->moment_type,
                         'ai_reason' => $clip->ai_reason,
                         'suggested_caption' => $clip->suggested_caption,
                         'raw_clip_path' => $clip->raw_clip_path,

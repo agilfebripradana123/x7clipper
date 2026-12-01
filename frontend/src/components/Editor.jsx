@@ -124,6 +124,44 @@ const BTN =
 const BTN_PRIMARY = `${BTN} bg-accent text-void hover:bg-accent-2 font-bold`
 const BTN_GHOST = `${BTN} border border-line text-ink hover:border-line-2 hover:bg-panel-2`
 
+const DEFAULT_GAMING = {
+  facecam_position: 'top',
+  facecam_ratio: 0.32,
+  facecam_box: { x: 0.02, y: 0.65, w: 0.25, h: 0.3 },
+  gameplay_zoom: 1.0,
+  gameplay_focus: { x: 0.5, y: 0.5 },
+  divider: { enabled: true, color: '#FFFFFF', thickness: 4 },
+}
+
+function normalizeGaming(raw) {
+  const g = raw && typeof raw === 'object' ? raw : {}
+  const box = g.facecam_box && typeof g.facecam_box === 'object' ? g.facecam_box : {}
+  const focus = g.gameplay_focus && typeof g.gameplay_focus === 'object' ? g.gameplay_focus : {}
+  const div = g.divider && typeof g.divider === 'object' ? g.divider : {}
+  const w = clamp(round3(Number(box.w ?? DEFAULT_GAMING.facecam_box.w)), 0.1, 0.9)
+  const h = clamp(round3(Number(box.h ?? DEFAULT_GAMING.facecam_box.h)), 0.1, 0.9)
+  return {
+    facecam_position: g.facecam_position === 'bottom' ? 'bottom' : 'top',
+    facecam_ratio: clamp(round2(Number(g.facecam_ratio ?? DEFAULT_GAMING.facecam_ratio)), 0.2, 0.5),
+    facecam_box: {
+      x: clamp(round3(Number(box.x ?? DEFAULT_GAMING.facecam_box.x)), 0, round3(1 - w)),
+      y: clamp(round3(Number(box.y ?? DEFAULT_GAMING.facecam_box.y)), 0, round3(1 - h)),
+      w,
+      h,
+    },
+    gameplay_zoom: clamp(round2(Number(g.gameplay_zoom ?? DEFAULT_GAMING.gameplay_zoom)), 1.0, 2.2),
+    gameplay_focus: {
+      x: clamp(round3(Number(focus.x ?? 0.5)), 0, 1),
+      y: clamp(round3(Number(focus.y ?? 0.5)), 0, 1),
+    },
+    divider: {
+      enabled: typeof div.enabled === 'boolean' ? div.enabled : true,
+      color: typeof div.color === 'string' && /^#[0-9A-Fa-f]{6}$/.test(div.color) ? div.color : '#FFFFFF',
+      thickness: clamp(Math.round(Number(div.thickness ?? 4)), 0, 16),
+    },
+  }
+}
+
 export default function Editor({ clip, onBack }) {
   const duration = useMemo(() => {
     const raw = Number(clip.end_sec) - Number(clip.start_sec)
@@ -204,8 +242,11 @@ export default function Editor({ clip, onBack }) {
 
   const [layoutMode, setLayoutMode] = useState(() => {
     const lm = clip.edit_config_json?.layout_mode
+    if (lm === 'gaming_split') return 'gaming_split'
     return lm === 'blur' || lm === 'blur_bg' ? 'blur_bg' : 'full_crop'
   })
+
+  const [gaming, setGaming] = useState(() => normalizeGaming(clip.edit_config_json?.gaming))
 
   const [hookBanner, setHookBanner] = useState(() => {
     const h = clip.edit_config_json?.hook_banner || {}
@@ -264,11 +305,12 @@ export default function Editor({ clip, onBack }) {
   const [subtitle, setSubtitle] = useState(() => {
     const s = clip.edit_config_json?.subtitle || {}
     const cfgPos = clip.edit_config_json?.subtitle_position
+    const validPos = ['top', 'middle', 'bottom', 'seam']
     return {
       enabled: typeof s.enabled === 'boolean' ? s.enabled : true,
-      position: cfgPos === 'top' || cfgPos === 'middle' || cfgPos === 'bottom'
+      position: validPos.includes(cfgPos)
         ? cfgPos
-        : s.position === 'top' || s.position === 'middle' || s.position === 'bottom'
+        : validPos.includes(s.position)
           ? s.position
           : 'bottom',
       color: typeof s.color === 'string' && HEX.test(s.color) ? s.color.toUpperCase() : '#FFFFFF',
@@ -366,27 +408,56 @@ export default function Editor({ clip, onBack }) {
   const isBlur = layoutMode === 'blur' || layoutMode === 'blur_bg'
 
   const drawBlurFrame = () => {
-    if (!isBlur || !canvasRef.current || !videoRef.current) return
+    if ((!isBlur && layoutMode !== 'gaming_split') || !canvasRef.current || !videoRef.current) return
     const v = videoRef.current
     if (v.readyState < 2) return
-    const ctx = canvasRef.current.getContext('2d')
-    if (ctx) {
-      try {
-        ctx.drawImage(v, 0, 0, canvasRef.current.width, canvasRef.current.height)
-      } catch {
-        /* ignore decode errors */
+    const canvas = canvasRef.current
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+    try {
+      if (layoutMode !== 'gaming_split') {
+        ctx.drawImage(v, 0, 0, canvas.width, canvas.height)
+        return
       }
-    }
+      const g = gaming
+      const cw = canvas.width
+      const ch = canvas.height
+      const videoRatio = v.videoWidth / v.videoHeight || 16 / 9
+      const gameplayH = Math.round(ch * (g.facecam_position === 'top' ? (1 - g.facecam_ratio) : g.facecam_ratio))
+      const gameplayY = g.facecam_position === 'top' ? Math.round(ch * g.facecam_ratio) : 0
+      const cropH = v.videoHeight / g.gameplay_zoom
+      const cropW = cropH * videoRatio
+      const sx = clamp((v.videoWidth - cropW) * g.gameplay_focus.x, 0, v.videoWidth - cropW)
+      const sy = clamp((v.videoHeight - cropH) * g.gameplay_focus.y, 0, v.videoHeight - cropH)
+      ctx.fillStyle = '#050505'
+      ctx.fillRect(0, 0, cw, ch)
+      ctx.drawImage(v, sx, sy, cropW, cropH, 0, gameplayY, cw, gameplayH)
+      const b = g.facecam_box
+      const fx = Math.round(cw * b.x)
+      const fy = Math.round(ch * b.y)
+      const fw = Math.round(cw * b.w)
+      const fh = Math.round(ch * b.h)
+      ctx.drawImage(v, 0, 0, v.videoWidth, v.videoHeight, fx, fy, fw, fh)
+      if (g.divider.enabled) {
+        ctx.strokeStyle = g.divider.color
+        ctx.lineWidth = g.divider.thickness
+        ctx.beginPath()
+        ctx.moveTo(0, gameplayY)
+        ctx.lineTo(cw, gameplayY)
+        ctx.stroke()
+      }
+    } catch { /* ignore decode errors */ }
   }
 
   // Gambar blur background saat komponen siap atau saat pause / seek / loaded
+  const needCanvas = isBlur || layoutMode === 'gaming_split'
   useEffect(() => {
-    if (!isBlur) return
+    if (!needCanvas) return
     drawBlurFrame()
-  }, [isBlur, videoSize, currentTime])
+  }, [needCanvas, videoSize, currentTime])
 
   useEffect(() => {
-    if (!isBlur || !playing) return
+    if (!needCanvas || !playing) return
     let animId
     const loop = () => {
       drawBlurFrame()
@@ -394,7 +465,7 @@ export default function Editor({ clip, onBack }) {
     }
     animId = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(animId)
-  }, [isBlur, playing])
+  }, [needCanvas, playing])
 
   // Trigger Run Auto-Editor Agent (force: true)
   const handleRunAutoEditor = async () => {
@@ -425,6 +496,7 @@ export default function Editor({ clip, onBack }) {
             }
             if (cfg.crop_x != null) setCropX(round3(cfg.crop_x))
             if (cfg.layout_mode) setLayoutMode(cfg.layout_mode === 'blur' ? 'blur_bg' : cfg.layout_mode)
+            if (cfg.gaming) setGaming(normalizeGaming(cfg.gaming))
             if (cfg.hook_banner) setHookBanner(cfg.hook_banner)
             if (cfg.hook_font) setHookFont(cfg.hook_font)
             if (cfg.subtitle_font) setSubtitleFont(cfg.subtitle_font)
@@ -727,6 +799,64 @@ export default function Editor({ clip, onBack }) {
     try { e.currentTarget.releasePointerCapture?.(e.pointerId) } catch { /* ignore */ }
   }
 
+  // Mini-preview gaming: drag/resize kotak facecam + geser fokus gameplay
+  const gamingPreviewRef = useRef(null)
+  const gamingDrag = useRef(null)
+
+  const facecamBoxFromPoint = (clientX, clientY) => {
+    const el = gamingPreviewRef.current
+    if (!el) return null
+    const r = el.getBoundingClientRect()
+    if (!r.width || !r.height) return null
+    return { nx: clamp((clientX - r.left) / r.width, 0, 1), ny: clamp((clientY - r.top) / r.height, 0, 1) }
+  }
+
+  const handleGamingPointerDown = (mode) => (e) => {
+    e.stopPropagation()
+    const pt = facecamBoxFromPoint(e.clientX, e.clientY)
+    if (!pt) return
+    gamingDrag.current = {
+      mode,
+      startX: pt.nx,
+      startY: pt.ny,
+      origin: { ...gaming.facecam_box },
+    }
+    e.currentTarget.setPointerCapture?.(e.pointerId)
+  }
+
+  const handleGamingPointerMove = (e) => {
+    const d = gamingDrag.current
+    if (!d) return
+    const pt = facecamBoxFromPoint(e.clientX, e.clientY)
+    if (!pt) return
+    setGaming((p) => {
+      const box = { ...p.facecam_box }
+      if (d.mode === 'resize') {
+        box.w = clamp(round3(pt.nx - box.x), 0.1, 0.9)
+        box.h = clamp(round3(pt.ny - box.y), 0.1, 0.9)
+      } else {
+        box.x = clamp(round3(d.origin.x + (pt.nx - d.startX)), 0, round3(1 - box.w))
+        box.y = clamp(round3(d.origin.y + (pt.ny - d.startY)), 0, round3(1 - box.h))
+      }
+      return { ...p, facecam_box: box }
+    })
+    setSaveState('idle')
+  }
+
+  const handleGamingPointerUp = (e) => {
+    gamingDrag.current = null
+    try { e.currentTarget.releasePointerCapture?.(e.pointerId) } catch { /* ignore */ }
+  }
+
+  const handleGamingFocus = (e) => {
+    const el = gamingPreviewRef.current
+    if (!el) return
+    const r = el.getBoundingClientRect()
+    if (!r.width || !r.height) return
+    setGaming((p) => ({ ...p, gameplay_focus: { x: clamp(round3((e.clientX - r.left) / r.width), 0, 1), y: clamp(round3((e.clientY - r.top) / r.height), 0, 1) } }))
+    setSaveState('idle')
+  }
+
   // Debounced Auto-Save (800ms)
   useEffect(() => {
     if (saveState !== 'idle') return
@@ -798,6 +928,7 @@ export default function Editor({ clip, onBack }) {
             aspect_ratio: ['9:16', '1:1', '4:3', '16:9'].includes(aspectRatio) ? aspectRatio : '9:16',
             crop_x: safeCropX,
             layout_mode: layoutMode,
+            gaming,
             hook_banner: {
               enabled: Boolean(hookBanner.enabled),
               text: String(hookBanner.text || '').trim(),
@@ -1105,18 +1236,19 @@ export default function Editor({ clip, onBack }) {
                   }}
                   className="bg-black select-none"
                 >
-                  {/* Blur Background Layer (Single-Stream Snapshot scaled & blurred) */}
-                  {isBlur && (
+                  {/* Blur Background / Gaming Split Canvas Layer */}
+                  {(isBlur || layoutMode === 'gaming_split') && (
                     <div className="absolute inset-0 pointer-events-none overflow-hidden">
                       <canvas
                         ref={canvasRef}
-                        width={270}
-                        height={480}
+                        width={layoutMode === 'gaming_split' ? 1080 : 270}
+                        height={layoutMode === 'gaming_split' ? 1920 : 480}
                         aria-hidden="true"
-                        style={{
-                          transform: 'scale(1.18)',
-                          filter: 'blur(32px) brightness(0.75)',
-                        }}
+                        style={
+                          layoutMode === 'gaming_split'
+                            ? undefined
+                            : { transform: 'scale(1.18)', filter: 'blur(32px) brightness(0.75)' }
+                        }
                         className="h-full w-full object-cover"
                       />
                     </div>
@@ -1231,9 +1363,11 @@ export default function Editor({ clip, onBack }) {
                           ? `${subtitleVirtualMarginV}px`
                           : subtitle.position === 'middle'
                             ? '50%'
-                            : 'auto',
+                            : subtitle.position === 'seam'
+                              ? `${(gaming.facecam_position === 'top' ? gaming.facecam_ratio : 1 - gaming.facecam_ratio) * 100}%`
+                              : 'auto',
                         bottom: subtitle.position === 'bottom' ? `${subtitleVirtualMarginV}px` : 'auto',
-                        transform: subtitle.position === 'middle' ? 'translateY(-50%)' : 'none',
+                        transform: subtitle.position === 'middle' || subtitle.position === 'seam' ? 'translateY(-50%)' : 'none',
                         paddingLeft: `${Math.round(40 * (virtualDims.w / 1080))}px`,
                         paddingRight: `${Math.round(40 * (virtualDims.w / 1080))}px`,
                       }}
@@ -1592,8 +1726,8 @@ export default function Editor({ clip, onBack }) {
                   <p className="font-mono text-[11px] uppercase tracking-wider text-zinc-400 mb-2 font-semibold">
                     Mode Tata Letak
                   </p>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
+                   <div className="grid grid-cols-3 gap-2">
+                     <button
                       type="button"
                       onClick={() => { setLayoutMode('full_crop'); setSaveState('idle'); }}
                       className={`rounded-lg border p-2 text-xs font-medium transition ${
@@ -1604,9 +1738,20 @@ export default function Editor({ clip, onBack }) {
                     >
                       Full Crop (Zoom)
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => { setLayoutMode('blur_bg'); setSaveState('idle'); }}
+                     <button
+                       type="button"
+                       onClick={() => { setLayoutMode('gaming_split'); setAspectRatio('9:16'); setSaveState('idle'); }}
+                       className={`rounded-lg border p-2 text-xs font-medium transition ${
+                         layoutMode === 'gaming_split'
+                           ? 'border-emerald-400 bg-emerald-400/15 text-emerald-300 font-bold'
+                           : 'border-zinc-800 bg-zinc-950/40 text-zinc-400 hover:border-zinc-700 hover:bg-zinc-800'
+                       }`}
+                     >
+                       Gaming Split
+                     </button>
+                     <button
+                       type="button"
+                       onClick={() => { setLayoutMode('blur_bg'); setSaveState('idle'); }}
                       className={`rounded-lg border p-2 text-xs font-medium transition ${
                         layoutMode === 'blur_bg'
                           ? 'border-accent bg-accent/15 text-accent font-bold'
@@ -1617,6 +1762,35 @@ export default function Editor({ clip, onBack }) {
                     </button>
                   </div>
                 </div>
+
+                {layoutMode === 'gaming_split' && (
+                  <div className="border-t border-emerald-500/20 pt-3 space-y-3">
+                    <p className="font-mono text-[11px] uppercase tracking-wider text-emerald-300 mb-2 font-semibold">Kontrol Gaming Layout</p>
+                    <div className="relative aspect-video overflow-hidden rounded-lg border border-zinc-700 bg-zinc-950">
+                      <video src={`/api/clips/${clip.id}/video`} muted playsInline preload="metadata" className="h-full w-full object-cover" aria-label="Mini-preview sumber gaming" />
+                      <div className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-white/70" />
+                      <div className="absolute left-[3%] top-[8%] h-[38%] w-[30%] rounded border-2 border-emerald-400 bg-emerald-400/10 shadow-[0_0_14px_rgba(52,211,153,.4)]" />
+                      <span className="absolute left-[5%] top-[11%] font-mono text-[9px] font-bold text-emerald-300">FACECAM</span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {[['0.03','0.62','Kiri Bawah'],['0.67','0.62','Kanan Bawah'],['0.03','0.05','Kiri Atas'],['0.67','0.05','Kanan Atas']].map(([x,y,label]) => (
+                        <button key={label} type="button" onClick={() => { setGaming((p) => ({ ...p, facecam_box: { ...p.facecam_box, x: Number(x), y: Number(y) } })); setSaveState('idle') }} className="rounded border border-zinc-800 bg-zinc-950/50 px-2 py-1.5 text-[10px] text-zinc-300 hover:border-emerald-400">{label}</button>
+                      ))}
+                    </div>
+                    <div className="flex gap-1.5">
+                      {['top', 'bottom'].map((pos) => <button key={pos} type="button" onClick={() => { setGaming((p) => ({ ...p, facecam_position: pos })); setSaveState('idle') }} className={`flex-1 rounded border py-1.5 text-[10px] ${gaming.facecam_position === pos ? 'border-emerald-400 text-emerald-300' : 'border-zinc-800 text-zinc-400'}`}>{pos === 'top' ? 'Atas' : 'Bawah'}</button>)}
+                    </div>
+                    <label className="block font-mono text-[10px] text-zinc-400">Porsi Facecam: {Math.round(gaming.facecam_ratio * 100)}%
+                      <input type="range" min="0.2" max="0.5" step="0.01" value={gaming.facecam_ratio} onChange={(e) => { setGaming((p) => ({ ...p, facecam_ratio: Number(e.target.value) })); setSaveState('idle') }} className="mt-1 w-full accent-emerald-400" />
+                    </label>
+                    <label className="block font-mono text-[10px] text-zinc-400">Zoom Gameplay: {gaming.gameplay_zoom.toFixed(1)}x
+                      <input type="range" min="1" max="2.2" step="0.1" value={gaming.gameplay_zoom} onChange={(e) => { setGaming((p) => ({ ...p, gameplay_zoom: Number(e.target.value) })); setSaveState('idle') }} className="mt-1 w-full accent-emerald-400" />
+                    </label>
+                    <label className="block font-mono text-[10px] text-zinc-400">Fokus Gameplay
+                      <input type="range" min="0" max="1" step="0.01" value={gaming.gameplay_focus.x} onChange={(e) => { setGaming((p) => ({ ...p, gameplay_focus: { ...p.gameplay_focus, x: Number(e.target.value) } })); setSaveState('idle') }} className="mt-1 w-full accent-emerald-400" />
+                    </label>
+                  </div>
+                )}
 
                 {/* 3 Preset 1-Klik */}
                 <div className="border-t border-zinc-800/80 pt-3">
@@ -1777,11 +1951,12 @@ export default function Editor({ clip, onBack }) {
                       <span className="block font-mono text-[10px] text-zinc-400 mb-1.5 uppercase tracking-wider font-semibold">
                         Posisi Subtitle
                       </span>
-                      <div className="grid grid-cols-3 gap-1.5">
+                      <div className="grid grid-cols-2 gap-1.5">
                         {[
                           ['top', 'Atas'],
                           ['middle', 'Tengah'],
                           ['bottom', 'Bawah'],
+                          ['seam', 'Garis Tengah (Seam)'],
                         ].map(([val, label]) => {
                           const active = subtitle.position === val
                           return (

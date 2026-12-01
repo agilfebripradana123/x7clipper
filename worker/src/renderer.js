@@ -48,6 +48,7 @@ export function buildFilters({
   aspectRatio = '9:16',
   cropX = 0,
   layoutMode = 'crop',
+  gaming = null,
   assPath = null,
   fontsDir = defaultFontsDir,
 }) {
@@ -56,7 +57,23 @@ export function buildFilters({
   const isBlur = layoutMode === 'blur' || layoutMode === 'blur_bg';
 
   let chain;
-  if (isBlur) {
+  if (layoutMode === 'gaming_split' && gaming?.facecam_box) {
+    const ratio = clamp(Number(gaming.split_ratio ?? 0.35), 0.15, 0.7);
+    const camH = Math.floor((dims.height * ratio) / 2) * 2;
+    const gameH = dims.height - camH;
+    const box = gaming.facecam_box;
+    const focus = gaming.gameplay_focus ?? { x: 0.5, y: 0.5, zoom: 1 };
+    const zoom = Math.max(1, Number(focus.zoom) || 1);
+    const camFilter = `[vcam]crop=w='iw*${box.w}':h='ih*${box.h}':x='iw*${box.x}':y='ih*${box.y}',scale=${dims.width}:${camH}:force_original_aspect_ratio=increase:flags=lanczos,crop=${dims.width}:${camH}[cam]`;
+    const gameWExpr = `min(iw,ih*${dims.width}/${gameH})/${zoom}`;
+    const gameHExpr = `min(ih,iw*${gameH}/${dims.width})/${zoom}`;
+    const gameFilter = `[vgame]crop=w='${gameWExpr}':h='${gameHExpr}':x='clamp(iw*${focus.x}-ow/2,0,iw-ow)':y='clamp(ih*${focus.y}-oh/2,0,ih-oh)',scale=${dims.width}:${gameH}:flags=lanczos[game]`;
+    const stack = gaming.facecam_position === 'bottom' ? '[game][cam]vstack=inputs=2' : '[cam][game]vstack=inputs=2';
+    const divH = Number(gaming.divider_height ?? 4);
+    const divY = (gaming.facecam_position === 'bottom' ? gameH : camH) - Math.floor(divH / 2);
+    const div = divH > 0 ? `,drawbox=x=0:y=${divY}:w=iw:h=${divH}:color=${gaming.divider_color || '#FFE600'}:t=fill` : '';
+    chain = `[0:v]split=2[vcam][vgame];${camFilter};${gameFilter};${stack}${div}`;
+  } else if (isBlur) {
     chain = `[0:v]split=2[bg][fg];` +
       `[bg]scale=${dims.width}:${dims.height}:force_original_aspect_ratio=increase:flags=lanczos,crop=${dims.width}:${dims.height},gblur=sigma=35,eq=brightness=-0.12[bg_blur];` +
       `[fg]scale=${dims.width}:${dims.height}:force_original_aspect_ratio=decrease:flags=lanczos[fg_scaled];` +
@@ -159,6 +176,7 @@ export function buildArgs({ rawClipPath, outputPath, config = {}, assPath = null
     aspectRatio: config.aspect_ratio,
     cropX: config.crop_x,
     layoutMode: config.layout_mode,
+    gaming: config.gaming,
     assPath,
     fontsDir,
   });
@@ -264,7 +282,7 @@ export async function renderClip({
 
   if (assPath) {
     const position = config.subtitle_position ?? subtitleConfig.position ?? 'bottom';
-    const layout = subtitleLayout(position, Boolean(hookText), dims.height);
+    const layout = subtitleLayout(position, Boolean(hookText), dims.height, config.gaming?.split_ratio ?? 0.35, config.gaming?.facecam_position ?? 'top');
     const offsetSec = clamp(Number(config.subtitle_offset_sec ?? subtitleConfig.offset_sec ?? 0) || 0, -2, 2);
     const rawFontSize = clamp(Number(config.subtitle_font_size ?? subtitleConfig.font_size ?? 64) || 64, 32, 96);
 
@@ -292,6 +310,7 @@ export async function renderClip({
     const assBannerFontSize = Math.round(baseBannerSize * hookScaleFactor);
 
     const remappedSubtitles = useSubtitles ? remapSubtitlesToCuts(activeSubtitles, cuts) : [];
+    const subtitleLimitSec = totalSec > 5.5 ? seconds(totalSec - 5.0) : totalSec;
 
     const assContent = toAss(remappedSubtitles, {
       fontName: process.env.SUBTITLE_FONT || subtitleFontName,
@@ -300,15 +319,15 @@ export async function renderClip({
       bannerFontSize: assBannerFontSize,
       alignment: layout.alignment,
       marginV: layout.marginV,
-      offsetSec,
+      offsetSec: config.subtitle_offset_sec ?? subtitleConfig.offset_sec ?? 0,
       bannerText: hookText,
       bannerDurationSec: totalSec,
       primaryColour: assColour(subtitleConfig.color),
-      highlightColour: assColour(subtitleConfig.highlight_color || '#FFE600'),
-      highlightKeywords: subtitleConfig.highlight_keywords || [],
+      highlightColour: assColour(subtitleConfig.highlight_color, '&H0000E6FF'),
+      highlightKeywords: subtitleConfig.highlight_keywords ?? [],
       playResX: dims.width,
       playResY: dims.height,
-      durationSec: totalSec,
+      durationSec: subtitleLimitSec,
     });
 
     await write(assPath, assContent);

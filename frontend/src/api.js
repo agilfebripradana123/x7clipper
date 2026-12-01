@@ -24,10 +24,10 @@ async function request(path, options = {}) {
   return body
 }
 
-export async function createProject(youtubeUrl) {
+export async function createProject(youtubeUrl, contentMode = 'regular') {
   const res = await request('/projects', {
     method: 'POST',
-    body: JSON.stringify({ youtube_url: youtubeUrl }),
+    body: JSON.stringify({ youtube_url: youtubeUrl, content_mode: contentMode }),
   })
   return res.data
 }

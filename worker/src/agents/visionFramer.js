@@ -1,124 +1,38 @@
 import { z } from 'zod';
 import { cleanJsonString, parseResponseText } from '../ninerouter.js';
 
-const framingSchema = z.object({
-  layout_mode: z.enum(['full_crop', 'blur_bg']),
-  crop_x: z.number().min(0).max(1),
-  framing_reason: z.string().min(1),
-});
-
-const VISION_SYSTEM_PROMPT = `Kamu adalah Video Framing Director untuk konten vertikal 9:16 (TikTok, Reels, Shorts).
-Tugasmu menganalisis 3 frame contoh dari video landscape 16:9 dan menentukan framing terbaik untuk crop 9:16.
-
-PANDUAN KEPUTUSAN:
-1. "layout_mode":
-   - "full_crop": Jika hanya ada 1 orang/pembicara tunggal, wajah terpusat, atau objek fokus jelas yang pas di area vertikal.
-   - "blur_bg": Jika terlihat 2 orang atau lebih berjauhan, wawancara dua sisi, screen-share, slide presentasi, kode programming, atau visual penting melebar yang akan terpotong rusak jika di-crop penuh.
-2. "crop_x":
-   - Angka float antara 0.0 (paling kiri) sampai 1.0 (paling kanan) untuk titik tengah crop vertikal.
-   - Default adalah 0.5 (tengah). Jika subjek condong ke kiri beri nilai < 0.5 (misal 0.25). Jika ke kanan beri nilai > 0.5 (misal 0.75).
-3. "framing_reason":
-   - Penjelasan singkat 1 kalimat alasan pemilihan layout dan posisi crop.
-
-OUTPUT HANYA FORMAT JSON VALID:
-{
-  "layout_mode": "full_crop | blur_bg",
-  "crop_x": 0.5,
-  "framing_reason": "Alasan singkat 1 kalimat"
-}`;
-
-/**
- * Panggil 9router vision completions dengan 3 frame gambar base64.
- * Resiliensi penuh: Jika API error / tidak mendukung gambar, fallback otomatis tanpa throw.
- */
-export async function determineFraming(framesBase64, clipTitle = '', {
-  baseUrl = process.env.NINEROUTER_BASE_URL,
-  apiKey = process.env.NINEROUTER_API_KEY,
-  visionModel = process.env.NINEROUTER_VISION_MODEL || process.env.NINEROUTER_MODEL,
-  fetchFn = globalThis.fetch,
-  fallbackLayout = 'full_crop',
-  fallbackCropX = 0.5,
-} = {}) {
-  const defaultFallback = (errMsg = null) => ({
-    layout_mode: fallbackLayout === 'blur_bg' ? 'blur_bg' : 'full_crop',
-    crop_x: Math.min(1, Math.max(0, Number(fallbackCropX) || 0.5)),
-    framing_reason: errMsg
-      ? `Fallback (Vision 9router gagal: ${errMsg})`
-      : 'Fallback default (vision framing skipped atau tidak tersedia).',
-  });
-
-  if (!Array.isArray(framesBase64) || framesBase64.length === 0 || !baseUrl) {
-    return defaultFallback();
-  }
-
-  const userContent = [
-    {
-      type: 'text',
-      text: `Analisis 3 frame berikut untuk video berjudul "${clipTitle}". Tentukan layout_mode (full_crop / blur_bg) dan posisi crop_x (0.0 - 1.0).`,
-    },
-    ...framesBase64.map((b64) => ({
-      type: 'image_url',
-      image_url: { url: b64 },
-    })),
-  ];
-
-  const payload = {
-    model: visionModel,
-    stream: false,
-    temperature: 0.2,
-    response_format: { type: 'json_object' },
-    messages: [
-      { role: 'system', content: VISION_SYSTEM_PROMPT },
-      { role: 'user', content: userContent },
-    ],
+const framingSchema = z.object({ layout_mode: z.enum(['full_crop', 'blur_bg']).optional(), crop_x: z.number().min(0).max(1).optional(), framing_reason: z.string().optional() });
+const gamingSchema = z.object({ has_facecam: z.boolean(), facecam_box: z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() }).nullable(), gameplay_focus: z.object({ x: z.number(), y: z.number(), zoom: z.number() }), reason: z.string() });
+const clamp01 = (n) => Math.min(1, Math.max(0, Number(n) || 0));
+function gamingResult(data) {
+  const box = data.facecam_box && {
+    x: clamp01(data.facecam_box.x), y: clamp01(data.facecam_box.y),
+    w: Math.min(1, Math.max(0.08, Number(data.facecam_box.w) || 0.08)),
+    h: Math.min(1, Math.max(0.08, Number(data.facecam_box.h) || 0.08)),
   };
+  if (box) { box.w = Math.min(box.w, 1 - box.x); box.h = Math.min(box.h, 1 - box.y); }
+  const focus = { x: clamp01(data.gameplay_focus.x), y: clamp01(data.gameplay_focus.y), zoom: Math.max(1, Number(data.gameplay_focus.zoom) || 1) };
+  return { layout_mode: box && data.has_facecam ? 'gaming_split' : 'blur_bg', has_facecam: Boolean(data.has_facecam && box), facecam_box: box, gameplay_focus: focus, framing_reason: data.reason || 'Gaming framing fallback.' };
+}
 
-  const endpoint = `${baseUrl.replace(/\/$/, '')}/chat/completions`;
-  let lastErrorMsg = null;
+const VISION_SYSTEM_PROMPT = `Kamu adalah Video Framing Director. Untuk content gaming, deteksi facecam dan area gameplay dari frame 16:9. OUTPUT HANYA JSON VALID: { "has_facecam": boolean, "facecam_box": { "x": 0, "y": 0, "w": 0.2, "h": 0.2 } | null, "gameplay_focus": { "x": 0.5, "y": 0.5, "zoom": 1 }, "reason": "..." }. Semua koordinat rasio 0..1.`;
 
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      const res = await fetchFn(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify(payload),
-      });
-
-      if (!res.ok) {
-        const errText = await res.text().catch(() => '');
-        lastErrorMsg = `HTTP ${res.status} ${errText.slice(0, 80)}`.trim();
-        continue;
-      }
-
-      const text = await res.text();
-      let content = '';
-      try {
-        const json = JSON.parse(text);
-        content = json.choices?.[0]?.message?.content ?? '';
-      } catch {
-        content = parseResponseText(text);
-      }
-
-      const cleaned = cleanJsonString(content);
-      const parsed = JSON.parse(cleaned);
-      const validated = framingSchema.safeParse(parsed);
-
-      if (validated.success) {
-        return {
-          layout_mode: validated.data.layout_mode,
-          crop_x: Math.min(1, Math.max(0, validated.data.crop_x)),
-          framing_reason: validated.data.framing_reason,
-        };
-      } else {
-        lastErrorMsg = 'Format output AI tidak valid';
-      }
-    } catch (err) {
-      lastErrorMsg = err?.message || 'Koneksi gagal';
-    }
-  }
-
-  return defaultFallback(lastErrorMsg);
+export async function determineFraming(framesBase64, clipTitle = '', { baseUrl = process.env.NINEROUTER_BASE_URL, apiKey = process.env.NINEROUTER_API_KEY, visionModel = process.env.NINEROUTER_VISION_MODEL || process.env.NINEROUTER_MODEL, fetchFn = globalThis.fetch, fallbackLayout = 'full_crop', fallbackCropX = 0.5, contentMode = 'standard' } = {}) {
+  const fallback = (msg = null) => contentMode === 'gaming'
+    ? { ...gamingResult({ has_facecam: false, facecam_box: null, gameplay_focus: { x: .5, y: .5, zoom: 1 }, reason: msg ? `Fallback Vision: ${msg}` : 'Gaming Vision tidak tersedia.' }), crop_x: .5 }
+    : { layout_mode: fallbackLayout === 'blur_bg' ? 'blur_bg' : 'full_crop', crop_x: clamp01(fallbackCropX), framing_reason: msg ? `Fallback (Vision 9router gagal: ${msg})` : 'Fallback default.' };
+  if (!Array.isArray(framesBase64) || !framesBase64.length || !baseUrl) return fallback();
+  const payload = { model: visionModel, stream: false, temperature: .2, response_format: { type: 'json_object' }, messages: [{ role: 'system', content: VISION_SYSTEM_PROMPT }, { role: 'user', content: [{ type: 'text', text: `Analisis frame video ${contentMode === 'gaming' ? 'gaming 16:9' : ''}: "${clipTitle}".` }, ...framesBase64.map((url) => ({ type: 'image_url', image_url: { url } }))] }] };
+  let error = null;
+  for (let i = 0; i < 2; i++) try {
+    const res = await fetchFn(`${baseUrl.replace(/\/$/, '')}/chat/completions`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` }, body: JSON.stringify(payload) });
+    if (!res.ok) { error = `HTTP ${res.status}`; continue; }
+    const text = await res.text(); let content;
+    try { content = JSON.parse(text).choices?.[0]?.message?.content || ''; } catch { content = parseResponseText(text); }
+    const parsed = JSON.parse(cleanJsonString(content));
+    if (contentMode === 'gaming') { const valid = gamingSchema.safeParse(parsed); if (valid.success) return gamingResult(valid.data); }
+    else { const valid = framingSchema.safeParse(parsed); if (valid.success) return { layout_mode: valid.data.layout_mode || 'blur_bg', crop_x: clamp01(valid.data.crop_x ?? .5), framing_reason: valid.data.framing_reason || 'Vision framing.' }; }
+    error = 'Format output AI tidak valid';
+  } catch (e) { error = e.message; }
+  return fallback(error);
 }

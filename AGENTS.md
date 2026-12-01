@@ -212,18 +212,18 @@ web-clipper/
 - `2026-11-24`: `clipSegment`/`clipLocalFile` sekarang ambil rentang bantalan dulu (`padBefore 2.0s`, `padAfter 3.0s`, clamp `[0, videoDuration]`), snap ke hening, lalu potong final (`-avoid_negative_ts make_zero -movflags +faststart`). Return berubah jadi `{ clipPath, actualStartSec, actualEndSec, durationSec, sizeBytes }`; `consumer.js` memakai `actualStartSec`/`actualEndSec` untuk `shiftSubtitles` + `cuts`. Opsi `enableSilenceSnap: false` menjaga jalur lama agar test clipper deterministik.
 - `2026-12-01`: Batas validasi `trim_end` & `cuts` di `ClipController::updateConfig` dan `Editor.jsx` dinaikkan ke `duration + 6.0` agar auto-save tidak 422 setelah silence snapping memperpanjang klip mentah.
 - `2026-12-01`: `renderer.js` me-remap `activeSubtitles` ke timeline `cuts` via `remapSubtitlesToCuts()` dan `toAss()` memakai `normalizeCueTimeline()` (non-overlap, clamp `durationSec`, dedup teks, filter micro-cue `< 0.05s`) untuk mencegah subtitle menumpuk di frame akhir.
+- `2026-12-01`: Tahap 1 Gaming Clipper: `projects.content_mode` (`regular|gaming`), `clips.moment_type`, Vision Facecam Detector (`visionFramer.js`), `gaming_split` vstack + `drawbox` divider + dimensi genap di `renderer.js`, `subtitle_position: 'seam'` (`\an5`) di `subtitleShift.js`, serta 1-stream canvas preview & mini-preview 16:9 drag/resize facecam di `Editor.jsx`.
 - *(Agent: tambahkan catatan keputusan baru atau temuan bug penting di baris bawah ini)*
 
 ---
 
 ## 6. Status Terakhir & Handoff Log
 
-- **Fase Aktif:** Fase 9+ (UI/UX Polish, Mobile Responsive, Auto-Save & Render Subtitle Fix) — Selesai Penuh
+- **Fase Aktif:** Tahap 1 Fitur Gaming Clipper — Selesai Penuh
 - **Tugas Terakhir Selesai:**
-  - Pagination 10/halaman, search, filter status, sort di `App.jsx` + guard `getProject` terhadap ID `undefined` (`App.jsx`, `api.js`, `ProjectController.php`, `Editor.jsx`).
-  - Mobile responsive semua page (`App.jsx`, `Editor.jsx`, `index.css`) & adopsi `lucide-react` di seluruh komponen frontend.
-  - Fix auto-save 422 setelah silence snapping (`ClipController.php`, `Editor.jsx` batas `+6.0s`).
-  - Fix subtitle menumpuk di akhir render (`subtitleShift.js`: `normalizeCueTimeline` + `remapSubtitlesToCuts`, `renderer.js`, worker test 102/102 PASS).
-- **Tugas Berikutnya:** Validasi manual 1 video panjang (podcast > 45 menit) untuk konfirmasi awal/akhir klip natural di hasil `prepare_clip`.
-- **File Terakhir Diubah:** `worker/src/subtitleShift.js`, `worker/src/renderer.js`, `worker/test/subtitleShift.test.js`, `worker/test/renderer.test.js`, `frontend/src/App.jsx`, `frontend/src/components/Editor.jsx`, `backend/app/Http/Controllers/Api/ClipController.php`, `docs/progress.md`, `AGENTS.md`.
-- **Blocker / Catatan:** Semua test PASS: worker `npm test` 102/102, backend `php artisan test` 44/44 (204 assertions), frontend `npm run build` PASS. Backend butuh MySQL `127.0.0.1:3307` (`x7clip_test`) hidup (XAMPP MariaDB).
+  - Backend: migrasi `projects.content_mode` & `clips.moment_type`, `ProjectController` (`store`, `upload`, `index`, `show`), `ClipController@updateConfig` (`gaming_split`, `seam`, `edit_config.gaming`), PHPUnit 49/49 PASS.
+  - Worker: `visionFramer.js` & `autoEditorAgent.js` deteksi facecam 16:9 + fallback `blur_bg`, `renderer.js` `gaming_split` vstack dimensi genap + `drawbox` divider, `subtitleShift.js` `seam` alignment, worker test 106/106 PASS.
+  - Frontend: selector `regular` vs `gaming` + badge `GAMING` di `App.jsx`, `gaming_split` 1-stream `<canvas>` preview, mini-preview 16:9 drag/resize facecam, 4 preset pojok, slider split/zoom di `Editor.jsx`, `npm run build` PASS.
+- **Tugas Berikutnya:** Jalankan `php artisan migrate` pada DB lokal lalu uji end-to-end 1 video gaming YouTube.
+- **File Terakhir Diubah:** `backend/database/migrations/2026_12_01_000001_add_gaming_fields_to_projects_and_clips.php`, `ProjectController.php`, `ClipController.php`, `visionFramer.js`, `autoEditorAgent.js`, `renderer.js`, `subtitleShift.js`, `App.jsx`, `Editor.jsx`, `PRD.md`, `docs/progress.md`, `AGENTS.md`.
+- **Blocker / Catatan:** Semua test PASS: backend `php artisan test` 49/49 (227 assertions), worker `npm test` 106/106, frontend `npm run build` PASS.

@@ -18,6 +18,32 @@ const CLIP = {
   raw_clip_path: 'D:\\storage\\raw-clips\\clip-5.mp4',
 };
 
+test('renderClip subtitle_position seam pakai alignment 5 di batas sambungan', async () => {
+  const written = [];
+  await renderClip({
+    clip: CLIP,
+    renderJobId: 77,
+    config: {
+      trim_start: 0,
+      trim_end: 10,
+      aspect_ratio: '9:16',
+      layout_mode: 'gaming_split',
+      gaming: { split_ratio: 0.35, facecam_position: 'top', facecam_box: { x: 0, y: 0, w: 0.3, h: 0.3 } },
+      subtitle_position: 'seam',
+      subtitle: { enabled: true, font_size: 50 },
+    },
+    subtitles: [{ start: 0, end: 2, text: 'SEAM' }],
+    outputDir: 'D:\\temp\\exports',
+    tempDir: 'D:\\temp\\tmp',
+    makeDir: async () => {},
+    write: async (path, content) => written.push({ path, content }),
+    remove: async () => {},
+    spawnFn: fakeSpawn({ stdout: ['out_time_ms=10000000'] }),
+  });
+  // seam top: 1920 * 0.35 = 672 -> marginV = 672 - 960 = -288
+  assert.ok(written[0].content.includes(',5,40,40,-288,1'));
+});
+
 test('outputDimensions: mendukung 9:16, 1:1, 4:3, 16:9', () => {
   assert.deepEqual(outputDimensions('9:16'), { width: 1080, height: 1920 });
   assert.deepEqual(outputDimensions('1:1'), { width: 1080, height: 1080 });
@@ -39,6 +65,18 @@ test('buildFilters memotong horizontal berdasarkan crop_x untuk 9:16, 1:1, dan 4
   assert.ok(f43.includes("crop=w='trunc(ih*2/3)*2'"));
   assert.ok(f43.includes("x='trunc((iw-ih*4/3)*0.75)'"));
   assert.ok(f43.includes('scale=1440:1080'));
+});
+
+test('buildFilters gaming membuat vstack dimensi genap dan divider', () => {
+  const filter = buildFilters({ aspectRatio: '9:16', layoutMode: 'gaming_split', gaming: {
+    split_ratio: 0.35, facecam_position: 'top', facecam_box: { x: 0.7, y: 0, w: 0.3, h: 0.3 },
+    gameplay_focus: { x: 0.5, y: 0.5, zoom: 1 }, divider_height: 4, divider_color: '#FFE600',
+  } });
+  assert.ok(filter.includes('split=2[vcam][vgame]'));
+  assert.ok(filter.includes('scale=1080:672'));
+  assert.ok(filter.includes('scale=1080:1248'));
+  assert.ok(filter.includes('vstack=inputs=2'));
+  assert.ok(filter.includes('drawbox=x=0:y=670:w=iw:h=4:color=#FFE600:t=fill'));
 });
 
 test('buildFilters mode blur membuat stack background blur dengan gblur dan eq brightness', () => {
@@ -302,24 +340,24 @@ test('renderClip menulis ASS dengan PlayRes dinamis dan kalibrasi metrik font un
   }
 });
 
-test('renderClip menormalisasi subtitle bertumpuk di frame terakhir', async () => {
+test('renderClip menormalisasi subtitle bertumpuk dan membuang subtitle 5 detik terakhir', async () => {
   const written = [];
   await renderClip({
-    clip: { ...CLIP, start_sec: 0, end_sec: 10 },
+    clip: { ...CLIP, start_sec: 0, end_sec: 20 },
     renderJobId: 12,
-    config: { trim_start: 0, trim_end: 10, aspect_ratio: '9:16', subtitle: { enabled: true } },
+    config: { trim_start: 0, trim_end: 20, aspect_ratio: '9:16', subtitle: { enabled: true } },
     subtitles: [
       { start: 8.0, end: 10.0, text: 'Pertama' },
       { start: 8.1, end: 10.0, text: 'Kedua' },
       { start: 8.2, end: 12.0, text: 'Ketiga' },
-      { start: 10.0, end: 12.0, text: 'Dibuang' },
+      { start: 16.0, end: 19.0, text: 'Dibuang' },
     ],
     outputDir: 'D:\\temp\\exports',
     tempDir: 'D:\\temp\\tmp',
     makeDir: async () => {},
     write: async (path, content) => written.push({ path, content }),
     remove: async () => {},
-    spawnFn: fakeSpawn({ stdout: ['out_time_ms=10000000'] }),
+    spawnFn: fakeSpawn({ stdout: ['out_time_ms=20000000'] }),
   });
 
   const dialogues = written[0].content.split('\n')
@@ -373,12 +411,12 @@ test('renderClip melempar error saat ffmpeg exit non-zero', async () => {
 test('renderClip memetakan ulang subtitle untuk multi-cut tanpa bertumpuk atau hilang di akhir', async () => {
   const written = [];
   await renderClip({
-    clip: { ...CLIP, start_sec: 0, end_sec: 15 },
+    clip: { ...CLIP, start_sec: 0, end_sec: 20 },
     renderJobId: 13,
     config: {
       cuts: [
         { start: 2, end: 5, active: true },
-        { start: 10, end: 14, active: true },
+        { start: 10, end: 19, active: true },
       ],
       aspect_ratio: '9:16',
       subtitle: { enabled: true },
@@ -388,13 +426,14 @@ test('renderClip memetakan ulang subtitle untuk multi-cut tanpa bertumpuk atau h
       { start: 2.0, end: 4.5, text: 'Bagian satu' },
       { start: 6.0, end: 8.0, text: 'Dibuang tengah' },
       { start: 10.0, end: 13.5, text: 'Bagian dua' },
+      { start: 16.0, end: 18.5, text: 'Lima detik akhir' },
     ],
     outputDir: 'D:\\temp\\exports',
     tempDir: 'D:\\temp\\tmp',
     makeDir: async () => {},
     write: async (path, content) => written.push({ path, content }),
     remove: async () => {},
-    spawnFn: fakeSpawn({ stdout: ['out_time_ms=7000000'] }),
+    spawnFn: fakeSpawn({ stdout: ['out_time_ms=12000000'] }),
   });
 
   const dialogues = written[0].content.split('\n').filter((l) => l.startsWith('Dialogue: 0'));

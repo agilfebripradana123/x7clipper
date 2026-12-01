@@ -12,6 +12,7 @@ class Project extends Model
 
     protected $fillable = [
         'source_type',
+        'content_mode',
         'youtube_url',
         'local_video_path',
         'video_title',

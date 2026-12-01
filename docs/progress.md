@@ -521,3 +521,20 @@ Dokumentasi jejak eksekusi setiap fase sesuai spesifikasi `PRD.md` dan panduan `
   - `php artisan test` (backend) - **PASS 44/44** (204 assertions).
   - `npm run build` (frontend) - **PASS**.
 - **Status:** Selesai.
+
+## [2026-12-01] Tahap 1 Fitur Gaming Clipper
+- **Backend (`backend/`):**
+  - Migrasi `2026_12_01_000001_add_gaming_fields_to_projects_and_clips.php`: tambah `projects.content_mode` (`regular|gaming`) dan `clips.moment_type` (nullable).
+  - `ProjectController` (`store`, `upload`, `index`, `show`) menerima/mengembalikan `content_mode`, meneruskan ke payload Redis `analyze_project`, dan mengembalikan `moment_type` pada clip.
+  - `ClipController@updateConfig`: mendukung `layout_mode: 'gaming_split'`, `subtitle_position: 'seam'`, serta objek `edit_config.gaming` (`split_ratio`, `facecam_position`, `facecam_box`, `gameplay_focus`, `divider_color`, `divider_height`).
+- **Worker (`worker/`):**
+  - `visionFramer.js` & `autoEditorAgent.js`: saat `content_mode === 'gaming'`, Vision model mendeteksi `facecam_box` 16:9 + `gameplay_focus`; jika ada facecam -> default `gaming_split` + `seam`; jika tidak ada/fallback -> `blur_bg`.
+  - `renderer.js` & `subtitleShift.js`: `gaming_split` memecah input via `split=2`, crop facecam + gameplay focus, `vstack` dengan dimensi genap (`camH + gameH === targetHeight`), `drawbox` divider di garis sambungan, serta `subtitle_position: 'seam'` (`\an5`).
+- **Frontend (`frontend/`):**
+  - `App.jsx` & `api.js`: selector `Podcast / Regular` vs `Gaming (Facecam + Momen)` + badge `GAMING` di riwayat proyek.
+  - `Editor.jsx`: opsi `Gaming Split` & `Garis Tengah (Seam)`, live preview 1-stream `<video>` ke `<canvas>` 1080x1920, mini-preview 16:9 interaktif drag/resize kotak facecam, 4 preset pojok, toggle posisi atas/bawah, slider porsi facecam & zoom gameplay.
+- **Hasil uji:**
+  - `php artisan test` (backend) - **PASS 49/49** (227 assertions).
+  - `npm test` (worker) - **PASS 106/106**.
+  - `npm run build` (frontend) - **PASS**.
+- **Status:** Selesai.

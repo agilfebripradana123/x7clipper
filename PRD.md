@@ -120,6 +120,7 @@ Sistem mengekstrak transkrip bertimestamp, mengirimkannya ke LLM melalui **9rout
 |---|---|---|
 | `id` | UUID / BigInt | Primary Key |
 | `youtube_url` | String | URL sumber video |
+| `content_mode` | String(20) | Mode konten (`regular` / `gaming`) |
 | `video_title` | String | Judul video dari metadata |
 | `duration_sec` | Integer | Total durasi video dalam detik |
 | `transcript_segments_json` | LongText/JSON | Peta `segmentMap` (`S1 -> {start, end, text}`) |

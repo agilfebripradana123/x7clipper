@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StoreProjectRequest extends FormRequest
 {
@@ -23,6 +24,7 @@ class StoreProjectRequest extends FormRequest
                 'max:512',
                 'regex:/^https:\/\/(?:(?:www\.|m\.)?youtube\.com\/(?:watch\?v=|live\/|shorts\/)|youtu\.be\/)[A-Za-z0-9_-]{11,}(?:[?&].*)?$/',
             ],
+            'content_mode' => ['sometimes', 'string', Rule::in(['regular', 'gaming'])],
         ];
     }
 }

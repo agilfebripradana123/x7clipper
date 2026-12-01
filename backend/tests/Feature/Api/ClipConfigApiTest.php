@@ -86,6 +86,73 @@ class ClipConfigApiTest extends TestCase
             ->assertJsonPath('data.subtitle_json.0.text', 'tetap');
     }
 
+    public function test_accepts_gaming_split_layout_and_seam_position(): void
+    {
+        $clip = $this->makeClip();
+
+        $this->patchJson("/api/clips/{$clip->id}/config", [
+            'edit_config' => [
+                'layout_mode' => 'gaming_split',
+                'subtitle_position' => 'seam',
+                'gaming' => [
+                    'split_ratio' => 0.35,
+                    'facecam_position' => 'bottom',
+                    'facecam_box' => ['x' => 0.1, 'y' => 0.5, 'w' => 0.2, 'h' => 0.3],
+                    'gameplay_focus' => ['x' => 0.5, 'y' => 0.4, 'zoom' => 1.5],
+                    'divider_color' => '#FF00AA',
+                    'divider_height' => 4,
+                ],
+            ],
+        ])->assertOk()
+            ->assertJsonPath('data.edit_config_json.layout_mode', 'gaming_split')
+            ->assertJsonPath('data.edit_config_json.subtitle_position', 'seam')
+            ->assertJsonPath('data.edit_config_json.gaming.split_ratio', 0.35)
+            ->assertJsonPath('data.edit_config_json.gaming.divider_height', 4);
+    }
+
+    public function test_accepts_seam_subtitle_position_object(): void
+    {
+        $clip = $this->makeClip();
+
+        $this->patchJson("/api/clips/{$clip->id}/config", [
+            'edit_config' => ['subtitle' => ['position' => 'seam']],
+        ])->assertOk()->assertJsonPath('data.edit_config_json.subtitle.position', 'seam');
+    }
+
+    public function test_rejects_invalid_gaming_config(): void
+    {
+        $clip = $this->makeClip();
+
+        $this->patchJson("/api/clips/{$clip->id}/config", [
+            'edit_config' => [
+                'layout_mode' => 'gaming_split',
+                'gaming' => [
+                    'split_ratio' => 0.9,
+                    'facecam_box' => ['x' => 0.1, 'y' => 0.5, 'w' => 0.02, 'h' => 0.3],
+                    'gameplay_focus' => ['x' => 0.5, 'y' => 0.4, 'zoom' => 3.0],
+                    'divider_height' => 20,
+                ],
+            ],
+        ])->assertStatus(422)->assertJsonValidationErrors([
+            'edit_config.gaming.split_ratio',
+            'edit_config.gaming.facecam_box.w',
+            'edit_config.gaming.gameplay_focus.zoom',
+            'edit_config.gaming.divider_height',
+        ]);
+    }
+
+    public function test_rejects_invalid_layout_mode_and_subtitle_position(): void
+    {
+        $clip = $this->makeClip();
+
+        $this->patchJson("/api/clips/{$clip->id}/config", [
+            'edit_config' => ['layout_mode' => 'mosaic', 'subtitle_position' => 'diagonal'],
+        ])->assertStatus(422)->assertJsonValidationErrors([
+            'edit_config.layout_mode',
+            'edit_config.subtitle_position',
+        ]);
+    }
+
     public function test_rejects_invalid_aspect_ratio_and_crop(): void
     {
         $clip = $this->makeClip();

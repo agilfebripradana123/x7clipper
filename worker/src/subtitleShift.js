@@ -185,7 +185,11 @@ export function sanitizeDrawtext(input) {
 }
 
 /** Margin & alignment ASS berdasarkan posisi subtitle dan tinggi frame (PlayResY). */
-export function subtitleLayout(position = 'bottom', hookBannerEnabled = false, playResY = 1920) {
+export function subtitleLayout(position = 'bottom', hookBannerEnabled = false, playResY = 1920, splitRatio = 0.35, facecamPosition = 'top') {
+  if (position === 'seam') {
+    const seamY = facecamPosition === 'bottom' ? playResY * (1 - splitRatio) : playResY * splitRatio;
+    return { alignment: 5, marginV: Math.round(seamY - playResY / 2) };
+  }
   if (position === 'middle') return { alignment: 5, marginV: 0 };
   const scale = Number(playResY) > 0 ? Number(playResY) / 1920 : 1;
   if (position === 'top') {
