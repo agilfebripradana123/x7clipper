@@ -29,8 +29,8 @@ function parseJson(value) {
 }
 
 export const CLIP_INSERT_SQL = `INSERT INTO clips
-  (project_id, title, start_sec, end_sec, viral_score, hook_type, ai_reason, suggested_caption, subtitle_json, edit_config_json, created_at, updated_at)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())`;
+  (project_id, title, start_sec, end_sec, viral_score, hook_type, ai_reason, suggested_caption, subtitle_json, edit_config_json, moment_type, created_at, updated_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())`;
 
 export function toClipParams(projectId, clip) {
   const autoEdit = clip.auto_edit || {};
@@ -62,6 +62,7 @@ export function toClipParams(projectId, clip) {
     clip.suggested_caption ?? null,
     jsonOrNull(clip.subtitle_json),
     jsonOrNull(clip.edit_config_json ?? defaultEditConfig),
+    clip.moment_type ?? null,
   ];
 }
 

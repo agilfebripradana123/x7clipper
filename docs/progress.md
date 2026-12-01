@@ -538,3 +538,20 @@ Dokumentasi jejak eksekusi setiap fase sesuai spesifikasi `PRD.md` dan panduan `
   - `npm test` (worker) - **PASS 106/106**.
   - `npm run build` (frontend) - **PASS**.
 - **Status:** Selesai.
+
+## [2026-12-01] Tahap 2 Fitur Gaming Clipper (Multi-Signal Moment Discovery)
+- **Worker (`worker/`):**
+  - `worker/src/gamingSignals.js`:
+    - `extractHeatmapPeaks(heatmap)`: local maxima `value >= 0.65`, dedup puncak `< 20s`, Top 12 `{ peak_sec, score, source: 'heatmap' }`.
+    - `extractAudioPeaks(videoPathOrUrl)` & `parseAstatsPeaks(stderr)`: unduh audio ringan `yt-dlp -f worstaudio` ke `storage/tmp/project_{id}_audio.*` (dihapus di `finally`), analisis lonjakan dB per 1 detik via FFmpeg `astats` (Z-score), dedup `< 20s`, Top 12 `{ peak_sec, score, source: 'audio_peak' }`.
+    - `buildGamingCandidateWindows(peaks, segments)`: bangun jendela `[peak_sec - 25s, peak_sec + 15s]` dengan atau tanpa transkrip.
+  - `worker/src/ninerouter.js`: `selectGamingMoments()` dengan prompt khusus gaming (Setup pre-roll 8–15s -> Klimaks -> Reaksi post-roll 4–8s), hasilkan `moment_type` (`CLUTCH|RAGE|FUNNY|JUMPSCARE|EPIC`), `hook_text`, `viral_score`, `suggested_caption`, dan mode timestamp murni bila transkrip kosong.
+  - `worker/src/youtube.js`, `worker/src/consumer.js`, `worker/src/db.js`: expose `heatmap`, jalankan pipeline gaming pada `content_mode === 'gaming'`, simpan `moment_type`, aman tanpa transkrip (`subtitle_json: []`).
+  - `worker/test/gamingSignals.test.js`: 4 unit test baru (dedup heatmap, parsing FFmpeg `astats` peak, window dengan/tanpa transkrip, `selectGamingMoments`).
+- **Frontend (`frontend/`):**
+  - `frontend/src/components/ClipList.jsx`: badge berwarna `moment_type` (`CLUTCH`, `RAGE`, `FUNNY`, `JUMPSCARE`, `EPIC`) di kartu klip.
+- **Hasil uji:**
+  - `npm test` (worker) - **PASS 110/110**.
+  - `php artisan test` (backend) - **PASS 49/49** (227 assertions).
+  - `npm run build` (frontend) - **PASS**.
+- **Status:** Selesai.

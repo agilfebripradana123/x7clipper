@@ -43,6 +43,7 @@ export async function getVideoMetadata(url, { run = execFileAsync } = {}) {
     title: info.title || info.fulltitle || '',
     duration_sec,
     thumbnail_url: info.thumbnail || '',
+    heatmap: Array.isArray(info.heatmap) ? info.heatmap : null,
     subtitles_available: [...Object.keys(info.subtitles || {}), ...Object.keys(info.automatic_captions || {}).map((lang) => `auto:${lang}`)],
   };
 }

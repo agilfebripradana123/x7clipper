@@ -13,7 +13,8 @@ import { createDb } from './db.js';
 import { getVideoMetadata, downloadTranscript } from './youtube.js';
 import { parseTranscript } from './transcript.js';
 import { chunkSegments } from './chunker.js';
-import { selectClipsFromChunk } from './ninerouter.js';
+import { selectClipsFromChunk, selectGamingMoments } from './ninerouter.js';
+import { extractHeatmapPeaks, extractAudioPeaks, buildGamingCandidateWindows } from './gamingSignals.js';
 import { validateClips, deduplicateClips } from './validator.js';
 import { detectJumpCuts } from './subtitleShift.js';
 import { runAutoEditorAgent } from './agents/autoEditorAgent.js';
@@ -54,7 +55,7 @@ export function createLimiter(limit) {
   });
 }
 
-export async function analyzeProject(job, { db, getMetadata, getTranscript, selectClips, requeue, log = () => {} }) {
+export async function analyzeProject(job, { db, getMetadata, getTranscript, selectClips, selectGaming = selectGamingMoments, requeue, log = () => {} }) {
   const project = await db.getProject(job.project_id);
   if (!project) {
     log(`project ${job.project_id} tidak ditemukan, job dibuang`);
@@ -65,10 +66,13 @@ export async function analyzeProject(job, { db, getMetadata, getTranscript, sele
     let title = project.video_title;
     let durationSec = 0;
     let rawTranscriptContent = '';
+    let meta = null;
 
     if (job.source_type === 'upload' || project.source_type === 'upload') {
-      const subPath = resolve(projectRoot, job.subtitle_path);
-      rawTranscriptContent = await readFile(subPath, 'utf8');
+      if (job.subtitle_path) {
+        const subPath = resolve(projectRoot, job.subtitle_path);
+        rawTranscriptContent = await readFile(subPath, 'utf8').catch(() => '');
+      }
 
       // Ambil durasi via ffprobe pada file video lokal
       const vidPath = resolve(projectRoot, job.video_path || project.local_video_path);
@@ -85,20 +89,35 @@ export async function analyzeProject(job, { db, getMetadata, getTranscript, sele
       durationSec = Math.round(Number.parseFloat(stdout.trim()) || 0);
       await db.markExtracting(project.id, { title: title || 'Video Lokal', durationSec });
     } else {
-      const meta = await getMetadata(project.youtube_url);
+      meta = await getMetadata(project.youtube_url);
       title = meta.title;
       durationSec = meta.duration_sec;
       await db.markExtracting(project.id, { title, durationSec });
 
-      const transcript = await getTranscript(project.youtube_url);
-      rawTranscriptContent = transcript.content;
+      try {
+        const transcript = await getTranscript(project.youtube_url);
+        rawTranscriptContent = transcript?.content || '';
+      } catch (err) {
+        if (project.content_mode !== 'gaming') throw err;
+        log(`gaming mode: transkrip tidak tersedia (${err.message}), lanjut tanpa transkrip`);
+      }
     }
 
-    const { segments, segmentMap } = parseTranscript(rawTranscriptContent);
-    if (segments.length === 0) throw new Error('Transkrip kosong setelah parsing');
-    await db.saveTranscript(project.id, segmentMap);
+    const { segments, segmentMap } = rawTranscriptContent ? parseTranscript(rawTranscriptContent) : { segments: [], segmentMap: {} };
+    if (segments.length > 0) await db.saveTranscript(project.id, segmentMap);
 
     await db.markAnalyzing(project.id);
+    if (project.content_mode === 'gaming') {
+      let peaks = extractHeatmapPeaks(meta?.heatmap || []);
+      if (!peaks.length) peaks = await extractAudioPeaks(project.source_type === 'upload' ? resolve(projectRoot, job.video_path || project.local_video_path) : project.youtube_url, { projectId: project.id });
+      const candidates = buildGamingCandidateWindows(peaks, segments);
+      const result = await selectGaming(candidates);
+      const clips = (result?.clips || []).map((clip) => ({ ...clip, hook_type: clip.moment_type, reason: clip.hook_text, subtitle_json: [] }));
+      await db.saveClipsAndReady(project.id, clips);
+      return { clips: clips.length, candidates: candidates.length };
+    }
+
+    if (segments.length === 0) throw new Error('Transkrip kosong setelah parsing');
     const chunks = chunkSegments(segments, durationSec);
     const rawClips = [];
     let failedChunks = 0;
@@ -338,6 +357,7 @@ async function main() {
     getMetadata: getVideoMetadata,
     getTranscript: downloadTranscript,
     selectClips: selectClipsFromChunk,
+    selectGaming: selectGamingMoments,
     clipSegment,
     clipLocalFile,
     shiftSubtitles,

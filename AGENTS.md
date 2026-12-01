@@ -213,17 +213,19 @@ web-clipper/
 - `2026-12-01`: Batas validasi `trim_end` & `cuts` di `ClipController::updateConfig` dan `Editor.jsx` dinaikkan ke `duration + 6.0` agar auto-save tidak 422 setelah silence snapping memperpanjang klip mentah.
 - `2026-12-01`: `renderer.js` me-remap `activeSubtitles` ke timeline `cuts` via `remapSubtitlesToCuts()` dan `toAss()` memakai `normalizeCueTimeline()` (non-overlap, clamp `durationSec`, dedup teks, filter micro-cue `< 0.05s`) untuk mencegah subtitle menumpuk di frame akhir.
 - `2026-12-01`: Tahap 1 Gaming Clipper: `projects.content_mode` (`regular|gaming`), `clips.moment_type`, Vision Facecam Detector (`visionFramer.js`), `gaming_split` vstack + `drawbox` divider + dimensi genap di `renderer.js`, `subtitle_position: 'seam'` (`\an5`) di `subtitleShift.js`, serta 1-stream canvas preview & mini-preview 16:9 drag/resize facecam di `Editor.jsx`.
+- `2026-12-01`: Tahap 2 Gaming Clipper: `gamingSignals.js` (`extractHeatmapPeaks`, `extractAudioPeaks` via `yt-dlp -f worstaudio` + FFmpeg `astats`, `buildGamingCandidateWindows` `[peak-25s, peak+15s]`), `selectGamingMoments()` di `ninerouter.js` (pre-roll 8–15s -> klimaks -> post-roll 4–8s, mode tanpa transkrip), `consumer.js` gaming branch, `db.js` simpan `moment_type`, dan badge `moment_type` di `ClipList.jsx`.
 - *(Agent: tambahkan catatan keputusan baru atau temuan bug penting di baris bawah ini)*
 
 ---
 
 ## 6. Status Terakhir & Handoff Log
 
-- **Fase Aktif:** Tahap 1 Fitur Gaming Clipper — Selesai Penuh
+- **Fase Aktif:** Tahap 2 Fitur Gaming Clipper (Multi-Signal Moment Discovery) — Selesai Penuh
 - **Tugas Terakhir Selesai:**
-  - Backend: migrasi `projects.content_mode` & `clips.moment_type`, `ProjectController` (`store`, `upload`, `index`, `show`), `ClipController@updateConfig` (`gaming_split`, `seam`, `edit_config.gaming`), PHPUnit 49/49 PASS.
-  - Worker: `visionFramer.js` & `autoEditorAgent.js` deteksi facecam 16:9 + fallback `blur_bg`, `renderer.js` `gaming_split` vstack dimensi genap + `drawbox` divider, `subtitleShift.js` `seam` alignment, worker test 106/106 PASS.
-  - Frontend: selector `regular` vs `gaming` + badge `GAMING` di `App.jsx`, `gaming_split` 1-stream `<canvas>` preview, mini-preview 16:9 drag/resize facecam, 4 preset pojok, slider split/zoom di `Editor.jsx`, `npm run build` PASS.
-- **Tugas Berikutnya:** Jalankan `php artisan migrate` pada DB lokal lalu uji end-to-end 1 video gaming YouTube.
-- **File Terakhir Diubah:** `backend/database/migrations/2026_12_01_000001_add_gaming_fields_to_projects_and_clips.php`, `ProjectController.php`, `ClipController.php`, `visionFramer.js`, `autoEditorAgent.js`, `renderer.js`, `subtitleShift.js`, `App.jsx`, `Editor.jsx`, `PRD.md`, `docs/progress.md`, `AGENTS.md`.
-- **Blocker / Catatan:** Semua test PASS: backend `php artisan test` 49/49 (227 assertions), worker `npm test` 106/106, frontend `npm run build` PASS.
+  - `worker/src/gamingSignals.js`: `extractHeatmapPeaks` (value >= 0.65, dedup < 20s, Top 12), `extractAudioPeaks` + `parseAstatsPeaks` (`yt-dlp -f worstaudio` -> FFmpeg `astats` -> Z-score, hapus temp di `finally`), `buildGamingCandidateWindows` (`[peak-25s, peak+15s]`, aman saat transkrip kosong).
+  - `worker/src/ninerouter.js`: `selectGamingMoments()` dengan prompt khusus gaming (Setup pre-roll 8–15s -> Klimaks -> Reaksi post-roll 4–8s), `moment_type` (`CLUTCH|RAGE|FUNNY|JUMPSCARE|EPIC`), `hook_text`, dan pemilihan timestamp murni saat transkrip kosong.
+  - `worker/src/consumer.js` & `db.js` & `youtube.js`: expose `heatmap`, branch `content_mode === 'gaming'` di `analyzeProject`, simpan `moment_type` & `subtitle_json: []` bila tanpa transkrip.
+  - `frontend/src/components/ClipList.jsx`: badge berwarna `moment_type` (`CLUTCH`, `RAGE`, `FUNNY`, `JUMPSCARE`, `EPIC`).
+- **Tugas Berikutnya:** Uji end-to-end 1 video gaming YouTube dengan worker consumer aktif.
+- **File Terakhir Diubah:** `worker/src/gamingSignals.js`, `worker/test/gamingSignals.test.js`, `worker/src/ninerouter.js`, `worker/src/consumer.js`, `worker/src/db.js`, `worker/src/youtube.js`, `frontend/src/components/ClipList.jsx`, `PRD.md`, `README.md`, `docs/progress.md`, `AGENTS.md`.
+- **Blocker / Catatan:** Semua test PASS: worker `npm test` 110/110, backend `php artisan test` 49/49 (227 assertions), frontend `npm run build` PASS.

@@ -10,6 +10,14 @@ const HOOK = {
   debate: 'Debat',
 }
 
+const MOMENT = {
+  CLUTCH: 'border-amber-400/40 bg-amber-400/10 text-amber-300',
+  RAGE: 'border-red-400/40 bg-red-400/10 text-red-300',
+  FUNNY: 'border-emerald-400/40 bg-emerald-400/10 text-emerald-300',
+  JUMPSCARE: 'border-violet-400/40 bg-violet-400/10 text-violet-300',
+  EPIC: 'border-cyan-400/40 bg-cyan-400/10 text-cyan-300',
+}
+
 const BTN_SM =
   'inline-flex h-9 items-center justify-center rounded-md px-3.5 text-[13px] font-medium transition disabled:cursor-not-allowed disabled:opacity-50'
 const BTN_PRIMARY = `${BTN_SM} bg-accent text-void hover:bg-accent-2`
@@ -57,6 +65,8 @@ function ClipCard({ clip, error, busy, onPrepare, onOpenEditor }) {
   const preparing = clip.prepare_status === 'preparing' || busy
   const status = preparing ? 'preparing' : clip.prepare_status
   const hookLabel = HOOK[clip.hook_type] || clip.hook_type
+  const momentType = typeof clip.moment_type === 'string' ? clip.moment_type.toUpperCase() : null
+  const momentClass = momentType ? MOMENT[momentType] : null
   const message = error || (status === 'failed' ? clip.prepare_error : null)
 
   return (
@@ -73,6 +83,13 @@ function ClipCard({ clip, error, busy, onPrepare, onOpenEditor }) {
           <span className="rounded-full border border-line bg-panel-2 px-2 py-0.5 text-[10px] uppercase tracking-[0.1em] text-muted">
             {hookLabel}
           </span>
+          {momentType && momentClass && (
+            <span
+              className={`rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.1em] ${momentClass}`}
+            >
+              {momentType}
+            </span>
+          )}
         </div>
         <span className="inline-flex shrink-0 items-center gap-1 font-mono text-xs text-faint">
           <Clock className="h-3 w-3" aria-hidden="true" />

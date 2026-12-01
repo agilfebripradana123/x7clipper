@@ -94,6 +94,9 @@ Sistem mengekstrak transkrip bertimestamp, mengirimkannya ke LLM melalui **9rout
   - Penanda jeda `[PAUSE Xs]` disisipkan di transkrip untuk memberi batas kalimat alami pada auto-caption tanpa tanda baca.
   - Boundary refiner memundurkan awal klip jika diawali kata sambung gantung dan memajukan penutup klip jika terputus di tengah kalimat.
   - Audio silence snapping (`silencedetect`) mencari celah hening bicara pada rentang bantalan (padBefore 2s / padAfter 3s) agar kata pembuka tidak kepotong dan kalimat akhir tuntas.
+- **Gaming Clipper (Multi-Signal & Gaming Split):**
+  - Mode proyek `gaming` menggabungkan sinyal YouTube Heatmap & Audio Energy/Scream Peak (`astats` Z-score) dengan jendela `[peak - 25s, peak + 15s]` untuk menemukan momen `CLUTCH | RAGE | FUNNY | JUMPSCARE | EPIC` (tetap berjalan tanpa transkrip).
+  - Vision Facecam Detector memetakan `facecam_box` + `gameplay_focus`, dirender via `gaming_split` (`vstack`) dengan divider & subtitle `seam` di garis sambungan.
 
 ### FR-6: Autonomous Auto-Editor Agent (Jalur 1)
 - **Vision Framing Sub-Agent:** Ekstraksi 3 frame sampel ringan (15%, 50%, 85%), evaluasi visual via model vision 9router untuk menentukan `layout_mode` (`full_crop` vs `blur_bg`) dan posisi horizontal `crop_x` (0.0 - 1.0) dengan fallback aman.

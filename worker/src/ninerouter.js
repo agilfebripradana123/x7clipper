@@ -133,3 +133,69 @@ export async function selectClipsFromChunk(formattedText, {
 
   throw lastError;
 }
+
+const SYSTEM_PROMPT_GAMING = `Kamu adalah AI Gaming Clipper & Editor viral. Tugasmu memilih momen gaming terbaik dari kandidat sinyal puncak (heatmap/audio peak) dan transkrip (jika ada).
+
+ATURAN WAJIB:
+1. Output HANYA JSON valid.
+2. Struktur naratif setiap klip: Setup (pre-roll 8-15 detik sebelum klimaks) -> Klimaks -> Reaksi (post-roll 4-8 detik).
+3. Jika transkrip kosong, pilih murni berdasarkan timestamp kandidat sinyal (start_sec..end_sec).
+4. moment_type WAJIB salah satu: CLUTCH | RAGE | FUNNY | JUMPSCARE | EPIC.
+5. suggested_caption: gaya Gen Z Indonesia, santai/punchy, diakhiri TEPAT 3 hashtag gaming.
+
+FORMAT OUTPUT:
+{
+  "clips": [
+    {
+      "moment_type": "CLUTCH | RAGE | FUNNY | JUMPSCARE | EPIC",
+      "title": "Judul hook singkat max 60 karakter",
+      "hook_text": "HOOK SINGKAT KAPITAL",
+      "viral_score": 1-100,
+      "suggested_caption": "Caption Gen Z + #gaming #clips #fyp",
+      "start_sec": 0,
+      "end_sec": 30
+    }
+  ]
+}`;
+
+export async function selectGamingMoments(candidates, {
+  baseUrl = process.env.NINEROUTER_BASE_URL,
+  apiKey = process.env.NINEROUTER_API_KEY,
+  model = process.env.NINEROUTER_MODEL,
+  fetchFn = globalThis.fetch,
+  maxRetries = 1,
+} = {}) {
+  const url = `${baseUrl.replace(/\/$/, '')}/chat/completions`;
+  const userContent = candidates.map((c, i) => `#${i + 1} peak=${c.peak_sec}s (${c.source}, score=${c.score}) window=${c.start_sec}..${c.end_sec}s\n${(c.transcript || []).map((s) => `[${s.start}-${s.end}] ${s.text}`).join(' ') || '(tanpa transkrip)'}`).join('\n\n');
+  const body = {
+    model,
+    stream: false,
+    temperature: 0.2,
+    response_format: { type: 'json_object' },
+    messages: [
+      { role: 'system', content: SYSTEM_PROMPT_GAMING },
+      { role: 'user', content: `Pilih momen gaming terbaik dari kandidat berikut:\n\n${userContent}` },
+    ],
+  };
+
+  let lastError;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    const response = await fetchFn(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) {
+      const text = await response.text();
+      throw new NineRouterError(`9router HTTP ${response.status}: ${text}`, response.status);
+    }
+    const text = await response.text();
+    let content;
+    try { content = JSON.parse(text).choices?.[0]?.message?.content ?? ''; } catch { content = parseResponseText(text); }
+    if (content.trim().startsWith('data:')) content = parseResponseText(content);
+    try { return JSON.parse(cleanJsonString(content)); } catch (err) {
+      lastError = new NineRouterError(`JSON parse gagal (attempt ${attempt + 1}): ${err.message}`);
+    }
+  }
+  throw lastError;
+}
