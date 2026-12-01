@@ -555,3 +555,33 @@ Dokumentasi jejak eksekusi setiap fase sesuai spesifikasi `PRD.md` dan panduan `
   - `php artisan test` (backend) - **PASS 49/49** (227 assertions).
   - `npm run build` (frontend) - **PASS**.
 - **Status:** Selesai.
+
+## [2026-12-01] Fix 422 Auto-Save `gaming_split`
+- **Backend (`backend/app/Http/Controllers/Api/ClipController.php`):**
+  - Normalisasi defensif `edit_config.gaming` sebelum validasi: isi default aman (`split_ratio: 0.35`, `facecam_position: 'top'`, `facecam_box: {x:0.02,y:0.65,w:0.22,h:0.30}`, `gameplay_focus: {x:0.5,y:0.5,zoom:1.15}`, `divider_color: '#FFE600'`, `divider_height: 4`).
+  - Clamping + pembulatan 4 desimal agar float drift tidak memicu 422: `split_ratio` `[0.20, 0.50]`, `facecam_box` (`w/h` `[0.08, 1.0]`, `x` `[0, 1-w]`, `y` `[0, 1-h]`), `gameplay_focus` (`x/y` `[0, 1]`, `zoom` `[1.0, 2.5]`), `divider_height` int `[0, 12]`, `divider_color` hex `#RRGGBB`.
+  - Feature test baru di `ClipConfigApiTest.php` (`gaming` parsial & overflow float + string numerik).
+- **Frontend (`frontend/src/components/Editor.jsx`):**
+  - Inisialisasi objek `gaming` lengkap saat user mengaktifkan `gaming_split` sebelum debounce auto-save.
+  - Tambah `sanitizeGaming()` pada payload `patchClipConfig` dan selalu sertakan `gaming` tersanitasi.
+  - Handler error 422 menampilkan pesan field pertama dari `err.body.errors` + `console.warn('[save] 422', err.body.errors)`.
+- **Hasil uji:**
+  - `php artisan test` (backend) - **PASS 51/51** (245 assertions).
+  - `npm run build` (frontend) - **PASS** (2198 modules).
+- **Status:** Selesai.
+
+## [2026-12-01] Audit & Fix End-to-End `gaming_split`
+- **Frontend (`frontend/src/components/Editor.jsx`):**
+  - `<video>` diubah menjadi `z-0 opacity-0 pointer-events-none` (tidak `hidden`/`display: none`) di bawah `<canvas>` `z-10` agar Chrome tetap men-decode frame video.
+  - `<canvas>` memakai `width={virtualDims.w}` & `height={virtualDims.h}`, `drawGamingSplit()` dengan guard `readyState >= 2 && videoWidth > 0`, cover crop `facecam_box`, crop `gameplay_focus` + zoom, urutan `top|bottom`, serta `fillRect` divider di seam.
+  - Redraw otomatis saat `layout_mode`, `gaming`, `aspect_ratio`, event video (`loadeddata`, `canplay`, `seeked`, `timeupdate`), serta `requestAnimationFrame` saat `playing`.
+  - Mini-preview 16:9 interaktif menampilkan frame video valid dengan drag/resize kotak facecam, double-click gameplay focus, 4 preset pojok, dan slider split/zoom.
+- **Worker (`worker/src/renderer.js`, `worker/src/consumer.js`):**
+  - Fix bug multi-cut: `buildMultiCutFilter()` kini melabeli video output `[outv]` dan `buildArgs()` memetakan `-map [outv]` + `-map [outa]`.
+  - Tambah `normalizeGamingConfig()` di `renderer.js` untuk clamp nilai `gaming` malformed & fallback `divider_color` `#FFE600`.
+  - `consumer.js`: `agentConfig` di-merge dengan `currentConfig` (nested merge `gaming`) agar konfigurasi user tidak hilang saat `prepare_clip`.
+- **Hasil uji:**
+  - `php artisan test` (backend) - **PASS 51/51** (245 assertions).
+  - `npm test` (worker) - **PASS 114/114**.
+  - `npm run build` (frontend) - **PASS** (2198 modules, JS 323.06 kB).
+- **Status:** Selesai.

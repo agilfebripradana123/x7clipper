@@ -234,7 +234,27 @@ test('prepareClip force: true menjalankan ulang agent tanpa download ulang jika 
   assert.equal(agentCalled, true); // agent tetap dijalankan
   const readyCall = calls.find(([name]) => name === 'markClipReady');
   assert.equal(readyCall[2].rawClipPath, 'D:\\storage\\raw-clips\\clip-5.mp4');
-  assert.deepEqual(readyCall[2].editConfig, { custom: 'agent-config' });
+  assert.equal(readyCall[2].editConfig.custom, 'agent-config');
+  assert.deepEqual(readyCall[2].editConfig.cuts, [{ start: 0, end: 30, active: true }]);
+});
+
+test('prepareClip merge agentConfig tanpa menghapus gaming config user', async () => {
+  const userGaming = { split_ratio: 0.4, facecam_position: 'bottom', divider_color: '#00FF00' };
+  const { db, calls } = fakeClipDb({
+    clip: { ...CLIP, edit_config_json: { gaming: userGaming, subtitle_font: 'poppins' } },
+  });
+
+  await prepareClip(
+    { type: 'prepare_clip', clip_id: 5 },
+    prepareDeps(db, {
+      autoEditor: async () => ({ layout_mode: 'gaming_split', crop_x: 0.5 }),
+    }),
+  );
+
+  const readyCall = calls.find(([name]) => name === 'markClipReady');
+  assert.deepEqual(readyCall[2].editConfig.gaming, userGaming);
+  assert.equal(readyCall[2].editConfig.subtitle_font, 'poppins');
+  assert.equal(readyCall[2].editConfig.layout_mode, 'gaming_split');
 });
 
 test('db params: JSON diserialisasi dan INSERT memakai NOW()', () => {

@@ -4,6 +4,8 @@ import { EventEmitter } from 'node:events';
 import {
   buildArgs,
   buildFilters,
+  buildMultiCutFilter,
+  normalizeGamingConfig,
   escapeFilterPath,
   outputDimensions,
   parseProgressPercent,
@@ -77,6 +79,51 @@ test('buildFilters gaming membuat vstack dimensi genap dan divider', () => {
   assert.ok(filter.includes('scale=1080:1248'));
   assert.ok(filter.includes('vstack=inputs=2'));
   assert.ok(filter.includes('drawbox=x=0:y=670:w=iw:h=4:color=#FFE600:t=fill'));
+});
+
+test('buildMultiCutFilter menghasilkan [outv] dan filter gaming memakai [concatenated_v]', () => {
+  const cuts = [{ start: 0, end: 5 }, { start: 8, end: 12 }];
+  const gamingBase = buildFilters({
+    aspectRatio: '9:16',
+    layoutMode: 'gaming_split',
+    gaming: { split_ratio: 0.35, facecam_box: { x: 0.7, y: 0, w: 0.3, h: 0.3 } },
+  });
+  const multi = buildMultiCutFilter({ cuts, baseFilterString: gamingBase });
+  assert.ok(multi.filterComplex.endsWith('[outv]'));
+  assert.ok(multi.filterComplex.includes('[concatenated_v]split=2[vcam][vgame]'));
+  assert.ok(!multi.filterComplex.includes('[0:v]split=2'));
+
+  const cropBase = buildFilters({ aspectRatio: '9:16', cropX: 0.5 });
+  assert.ok(buildMultiCutFilter({ cuts, baseFilterString: cropBase }).filterComplex.endsWith('[outv]'));
+});
+
+test('buildArgs multi-cut memuat -map [outv] dan -map [outa]', () => {
+  const args = buildArgs({
+    rawClipPath: CLIP.raw_clip_path,
+    outputPath: 'out.mp4',
+    config: { cuts: [{ start: 0, end: 4 }, { start: 6, end: 10 }], aspect_ratio: '9:16' },
+    durationSec: 30,
+  });
+  assert.ok(args.includes('-map'));
+  assert.equal(args[args.indexOf('-map') + 1], '[outv]');
+  assert.equal(args[args.lastIndexOf('-map') + 1], '[outa]');
+});
+
+test('normalizeGamingConfig meng-clamp nilai malformed dan fallback divider_color', () => {
+  const norm = normalizeGamingConfig({
+    split_ratio: 9,
+    facecam_position: 'left',
+    facecam_box: { x: 0.9, y: -1, w: 0.5, h: 9 },
+    gameplay_focus: { x: -0.5, y: 2, zoom: 10 },
+    divider_height: 99,
+    divider_color: 'red; rm -rf',
+  });
+  assert.equal(norm.split_ratio, 0.5);
+  assert.equal(norm.facecam_position, 'top');
+  assert.deepEqual(norm.facecam_box, { w: 0.5, h: 1, x: 0.5, y: 0 });
+  assert.deepEqual(norm.gameplay_focus, { x: 0, y: 1, zoom: 2.5 });
+  assert.equal(norm.divider_height, 12);
+  assert.equal(norm.divider_color, '#FFE600');
 });
 
 test('buildFilters mode blur membuat stack background blur dengan gblur dan eq brightness', () => {
@@ -153,7 +200,8 @@ test('buildArgs multi-cut membuat concat trim filter kompleks', () => {
   assert.ok(fc.includes('trim=start=10:end=15'));
   assert.ok(fc.includes('concat=n=2:v=1:a=1'));
   assert.ok(args.includes('-map'));
-  assert.equal(args[args.indexOf('-map') + 1], '[outa]');
+  assert.equal(args[args.indexOf('-map') + 1], '[outv]');
+  assert.equal(args[args.lastIndexOf('-map') + 1], '[outa]');
 });
 
 function fakeSpawn({ stdout = [], stderr = '', code = 0 }) {

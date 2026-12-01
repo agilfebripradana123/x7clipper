@@ -101,6 +101,59 @@ class ClipController extends Controller
             $request->merge(['subtitles' => $normalizedSubs]);
         }
 
+        $editConfigInput = $request->input('edit_config');
+        if (is_array($editConfigInput) && isset($editConfigInput['gaming']) && is_array($editConfigInput['gaming'])) {
+            $g = $editConfigInput['gaming'];
+            $clamp = static fn (float $v, float $min, float $max): float => round(max($min, min($max, $v)), 4);
+
+            $splitRatio = is_numeric($g['split_ratio'] ?? null)
+                ? $clamp((float) $g['split_ratio'], 0.20, 0.50)
+                : 0.35;
+
+            $facecamPosition = in_array($g['facecam_position'] ?? null, ['top', 'bottom'], true)
+                ? $g['facecam_position']
+                : 'top';
+
+            $box = is_array($g['facecam_box'] ?? null) ? $g['facecam_box'] : [];
+            $boxW = is_numeric($box['w'] ?? null) ? $clamp((float) $box['w'], 0.08, 1.0) : 0.22;
+            $boxH = is_numeric($box['h'] ?? null) ? $clamp((float) $box['h'], 0.08, 1.0) : 0.30;
+            $boxX = is_numeric($box['x'] ?? null) ? $clamp((float) $box['x'], 0.0, max(0.0, round(1.0 - $boxW, 4))) : 0.02;
+            $boxY = is_numeric($box['y'] ?? null) ? $clamp((float) $box['y'], 0.0, max(0.0, round(1.0 - $boxH, 4))) : 0.65;
+
+            $focus = is_array($g['gameplay_focus'] ?? null) ? $g['gameplay_focus'] : [];
+            $focusX = is_numeric($focus['x'] ?? null) ? $clamp((float) $focus['x'], 0.0, 1.0) : 0.5;
+            $focusY = is_numeric($focus['y'] ?? null) ? $clamp((float) $focus['y'], 0.0, 1.0) : 0.5;
+            $focusZoom = is_numeric($focus['zoom'] ?? null) ? $clamp((float) $focus['zoom'], 1.0, 2.5) : 1.15;
+
+            $dividerColor = (is_string($g['divider_color'] ?? null) && preg_match('/^#[0-9A-Fa-f]{6}$/', $g['divider_color']))
+                ? $g['divider_color']
+                : '#FFE600';
+
+            $dividerHeight = is_numeric($g['divider_height'] ?? null)
+                ? max(0, min(12, (int) $g['divider_height']))
+                : 4;
+
+            $editConfigInput['gaming'] = [
+                'split_ratio' => $splitRatio,
+                'facecam_position' => $facecamPosition,
+                'facecam_box' => [
+                    'x' => $boxX,
+                    'y' => $boxY,
+                    'w' => $boxW,
+                    'h' => $boxH,
+                ],
+                'gameplay_focus' => [
+                    'x' => $focusX,
+                    'y' => $focusY,
+                    'zoom' => $focusZoom,
+                ],
+                'divider_color' => $dividerColor,
+                'divider_height' => $dividerHeight,
+            ];
+
+            $request->merge(['edit_config' => $editConfigInput]);
+        }
+
         $validator = \Illuminate\Support\Facades\Validator::make($request->all(), [
             'edit_config' => ['sometimes', 'array'],
             'edit_config.trim_start' => ['sometimes', 'numeric', 'min:0'],

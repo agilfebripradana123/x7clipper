@@ -24,6 +24,31 @@ function seconds(value) {
   return Number(Number(value).toFixed(3));
 }
 
+export function normalizeGamingConfig(gaming = {}) {
+  const source = gaming && typeof gaming === 'object' ? gaming : {};
+  const boxSource = source.facecam_box && typeof source.facecam_box === 'object' ? source.facecam_box : {};
+  const focusSource = source.gameplay_focus && typeof source.gameplay_focus === 'object' ? source.gameplay_focus : {};
+  const w = clamp(Number(boxSource.w) || 0.08, 0.08, 1);
+  const h = clamp(Number(boxSource.h) || 0.08, 0.08, 1);
+  return {
+    ...source,
+    split_ratio: clamp(Number(source.split_ratio) || 0.35, 0.20, 0.50),
+    facecam_position: source.facecam_position === 'bottom' ? 'bottom' : 'top',
+    facecam_box: {
+      w, h,
+      x: clamp(Number(boxSource.x) || 0, 0, 1 - w),
+      y: clamp(Number(boxSource.y) || 0, 0, 1 - h),
+    },
+    gameplay_focus: {
+      x: clamp(Number(focusSource.x) || 0.5, 0, 1),
+      y: clamp(Number(focusSource.y) || 0.5, 0, 1),
+      zoom: clamp(Number(focusSource.zoom) || 1, 1, 2.5),
+    },
+    divider_height: Math.round(clamp(Number(source.divider_height) || 0, 0, 12)),
+    divider_color: /^#[0-9A-Fa-f]{6}$/.test(source.divider_color) ? source.divider_color : '#FFE600',
+  };
+}
+
 /** Dimensi output; font ASS memakai PlayRes yang sama agar ukuran konsisten. */
 export function outputDimensions(aspectRatio) {
   switch (aspectRatio) {
@@ -58,20 +83,21 @@ export function buildFilters({
 
   let chain;
   if (layoutMode === 'gaming_split' && gaming?.facecam_box) {
-    const ratio = clamp(Number(gaming.split_ratio ?? 0.35), 0.15, 0.7);
+    const safeGaming = normalizeGamingConfig(gaming);
+    const ratio = safeGaming.split_ratio;
     const camH = Math.floor((dims.height * ratio) / 2) * 2;
     const gameH = dims.height - camH;
-    const box = gaming.facecam_box;
-    const focus = gaming.gameplay_focus ?? { x: 0.5, y: 0.5, zoom: 1 };
-    const zoom = Math.max(1, Number(focus.zoom) || 1);
+    const box = safeGaming.facecam_box;
+    const focus = safeGaming.gameplay_focus;
+    const zoom = focus.zoom;
     const camFilter = `[vcam]crop=w='iw*${box.w}':h='ih*${box.h}':x='iw*${box.x}':y='ih*${box.y}',scale=${dims.width}:${camH}:force_original_aspect_ratio=increase:flags=lanczos,crop=${dims.width}:${camH}[cam]`;
     const gameWExpr = `min(iw,ih*${dims.width}/${gameH})/${zoom}`;
     const gameHExpr = `min(ih,iw*${gameH}/${dims.width})/${zoom}`;
     const gameFilter = `[vgame]crop=w='${gameWExpr}':h='${gameHExpr}':x='clamp(iw*${focus.x}-ow/2,0,iw-ow)':y='clamp(ih*${focus.y}-oh/2,0,ih-oh)',scale=${dims.width}:${gameH}:flags=lanczos[game]`;
-    const stack = gaming.facecam_position === 'bottom' ? '[game][cam]vstack=inputs=2' : '[cam][game]vstack=inputs=2';
-    const divH = Number(gaming.divider_height ?? 4);
-    const divY = (gaming.facecam_position === 'bottom' ? gameH : camH) - Math.floor(divH / 2);
-    const div = divH > 0 ? `,drawbox=x=0:y=${divY}:w=iw:h=${divH}:color=${gaming.divider_color || '#FFE600'}:t=fill` : '';
+    const stack = safeGaming.facecam_position === 'bottom' ? '[game][cam]vstack=inputs=2' : '[cam][game]vstack=inputs=2';
+    const divH = safeGaming.divider_height;
+    const divY = (safeGaming.facecam_position === 'bottom' ? gameH : camH) - Math.floor(divH / 2);
+    const div = divH > 0 ? `,drawbox=x=0:y=${divY}:w=iw:h=${divH}:color=${safeGaming.divider_color}:t=fill` : '';
     chain = `[0:v]split=2[vcam][vgame];${camFilter};${gameFilter};${stack}${div}`;
   } else if (isBlur) {
     chain = `[0:v]split=2[bg][fg];` +
@@ -165,6 +191,9 @@ export function buildMultiCutFilter({ cuts, baseFilterString }) {
   } else {
     vProcess = `[concatenated_v]${vProcess}`;
   }
+  if (!vProcess.endsWith('[outv]')) {
+    vProcess = `${vProcess}[outv]`;
+  }
   lines.push(vProcess);
 
   return { filterComplex: lines.join(';'), hasAudioOut: true };
@@ -187,6 +216,7 @@ export function buildArgs({ rawClipPath, outputPath, config = {}, assPath = null
       '-y',
       '-i', rawClipPath,
       '-filter_complex', multi.filterComplex,
+      '-map', '[outv]',
       '-map', '[outa]',
       '-c:v', 'libx264',
       '-preset', 'veryfast',
@@ -282,7 +312,8 @@ export async function renderClip({
 
   if (assPath) {
     const position = config.subtitle_position ?? subtitleConfig.position ?? 'bottom';
-    const layout = subtitleLayout(position, Boolean(hookText), dims.height, config.gaming?.split_ratio ?? 0.35, config.gaming?.facecam_position ?? 'top');
+    const safeGaming = normalizeGamingConfig(config.gaming);
+    const layout = subtitleLayout(position, Boolean(hookText), dims.height, safeGaming.split_ratio, safeGaming.facecam_position);
     const offsetSec = clamp(Number(config.subtitle_offset_sec ?? subtitleConfig.offset_sec ?? 0) || 0, -2, 2);
     const rawFontSize = clamp(Number(config.subtitle_font_size ?? subtitleConfig.font_size ?? 64) || 64, 32, 96);
 

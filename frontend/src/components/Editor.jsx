@@ -125,42 +125,47 @@ const BTN_PRIMARY = `${BTN} bg-accent text-void hover:bg-accent-2 font-bold`
 const BTN_GHOST = `${BTN} border border-line text-ink hover:border-line-2 hover:bg-panel-2`
 
 const DEFAULT_GAMING = {
+  split_ratio: 0.35,
   facecam_position: 'top',
-  facecam_ratio: 0.32,
-  facecam_box: { x: 0.02, y: 0.65, w: 0.25, h: 0.3 },
-  gameplay_zoom: 1.0,
-  gameplay_focus: { x: 0.5, y: 0.5 },
-  divider: { enabled: true, color: '#FFFFFF', thickness: 4 },
+  facecam_box: { x: 0.02, y: 0.65, w: 0.22, h: 0.30 },
+  gameplay_focus: { x: 0.5, y: 0.5, zoom: 1.15 },
+  divider_color: '#FFE600',
+  divider_height: 4,
 }
 
-function normalizeGaming(raw) {
+function sanitizeGaming(raw) {
   const g = raw && typeof raw === 'object' ? raw : {}
   const box = g.facecam_box && typeof g.facecam_box === 'object' ? g.facecam_box : {}
   const focus = g.gameplay_focus && typeof g.gameplay_focus === 'object' ? g.gameplay_focus : {}
-  const div = g.divider && typeof g.divider === 'object' ? g.divider : {}
-  const w = clamp(round3(Number(box.w ?? DEFAULT_GAMING.facecam_box.w)), 0.1, 0.9)
-  const h = clamp(round3(Number(box.h ?? DEFAULT_GAMING.facecam_box.h)), 0.1, 0.9)
+  const legacyDiv = g.divider && typeof g.divider === 'object' ? g.divider : {}
+  const n = (value, fallback) => Number.isFinite(Number(value)) ? Number(value) : fallback
+  const round4 = (value) => Math.round(value * 10000) / 10000
+  const w = clamp(round4(n(box.w, DEFAULT_GAMING.facecam_box.w)), 0.08, 1)
+  const h = clamp(round4(n(box.h, DEFAULT_GAMING.facecam_box.h)), 0.08, 1)
+  const dividerColor = g.divider_color ?? legacyDiv.color
   return {
+    split_ratio: round4(clamp(n(g.split_ratio ?? g.facecam_ratio, DEFAULT_GAMING.split_ratio), 0.20, 0.50)),
     facecam_position: g.facecam_position === 'bottom' ? 'bottom' : 'top',
-    facecam_ratio: clamp(round2(Number(g.facecam_ratio ?? DEFAULT_GAMING.facecam_ratio)), 0.2, 0.5),
     facecam_box: {
-      x: clamp(round3(Number(box.x ?? DEFAULT_GAMING.facecam_box.x)), 0, round3(1 - w)),
-      y: clamp(round3(Number(box.y ?? DEFAULT_GAMING.facecam_box.y)), 0, round3(1 - h)),
-      w,
-      h,
+      w, h,
+      x: round4(clamp(n(box.x, DEFAULT_GAMING.facecam_box.x), 0, 1 - w)),
+      y: round4(clamp(n(box.y, DEFAULT_GAMING.facecam_box.y), 0, 1 - h)),
     },
-    gameplay_zoom: clamp(round2(Number(g.gameplay_zoom ?? DEFAULT_GAMING.gameplay_zoom)), 1.0, 2.2),
     gameplay_focus: {
-      x: clamp(round3(Number(focus.x ?? 0.5)), 0, 1),
-      y: clamp(round3(Number(focus.y ?? 0.5)), 0, 1),
+      x: round4(clamp(n(focus.x, DEFAULT_GAMING.gameplay_focus.x), 0, 1)),
+      y: round4(clamp(n(focus.y, DEFAULT_GAMING.gameplay_focus.y), 0, 1)),
+      zoom: round4(clamp(n(focus.zoom ?? g.gameplay_zoom, DEFAULT_GAMING.gameplay_focus.zoom), 1.0, 2.5)),
     },
-    divider: {
-      enabled: typeof div.enabled === 'boolean' ? div.enabled : true,
-      color: typeof div.color === 'string' && /^#[0-9A-Fa-f]{6}$/.test(div.color) ? div.color : '#FFFFFF',
-      thickness: clamp(Math.round(Number(div.thickness ?? 4)), 0, 16),
-    },
+    divider_color: HEX.test(dividerColor) ? dividerColor.toUpperCase() : DEFAULT_GAMING.divider_color,
+    divider_height: clamp(Math.round(n(g.divider_height ?? legacyDiv.thickness, DEFAULT_GAMING.divider_height)), 0, 12),
   }
 }
+
+function gamingWithDefaults(raw) {
+  return sanitizeGaming({ ...DEFAULT_GAMING, ...(raw || {}), facecam_box: { ...DEFAULT_GAMING.facecam_box, ...(raw?.facecam_box || {}) }, gameplay_focus: { ...DEFAULT_GAMING.gameplay_focus, ...(raw?.gameplay_focus || {}) } })
+}
+
+const normalizeGaming = gamingWithDefaults
 
 export default function Editor({ clip, onBack }) {
   const duration = useMemo(() => {
@@ -246,7 +251,7 @@ export default function Editor({ clip, onBack }) {
     return lm === 'blur' || lm === 'blur_bg' ? 'blur_bg' : 'full_crop'
   })
 
-  const [gaming, setGaming] = useState(() => normalizeGaming(clip.edit_config_json?.gaming))
+  const [gaming, setGaming] = useState(() => gamingWithDefaults(clip.edit_config_json?.gaming))
 
   const [hookBanner, setHookBanner] = useState(() => {
     const h = clip.edit_config_json?.hook_banner || {}
@@ -410,7 +415,7 @@ export default function Editor({ clip, onBack }) {
   const drawBlurFrame = () => {
     if ((!isBlur && layoutMode !== 'gaming_split') || !canvasRef.current || !videoRef.current) return
     const v = videoRef.current
-    if (v.readyState < 2) return
+    if (v.readyState < 2 || !v.videoWidth || !v.videoHeight) return
     const canvas = canvasRef.current
     const ctx = canvas.getContext('2d')
     if (!ctx) return
@@ -422,45 +427,79 @@ export default function Editor({ clip, onBack }) {
       const g = gaming
       const cw = canvas.width
       const ch = canvas.height
-      const videoRatio = v.videoWidth / v.videoHeight || 16 / 9
-      const gameplayH = Math.round(ch * (g.facecam_position === 'top' ? (1 - g.facecam_ratio) : g.facecam_ratio))
-      const gameplayY = g.facecam_position === 'top' ? Math.round(ch * g.facecam_ratio) : 0
-      const cropH = v.videoHeight / g.gameplay_zoom
-      const cropW = cropH * videoRatio
-      const sx = clamp((v.videoWidth - cropW) * g.gameplay_focus.x, 0, v.videoWidth - cropW)
-      const sy = clamp((v.videoHeight - cropH) * g.gameplay_focus.y, 0, v.videoHeight - cropH)
+      const vw = v.videoWidth
+      const vh = v.videoHeight
+      const split = g.split_ratio
+      const camH = Math.round(ch * split)
+      const gameplayH = ch - camH
+      const camY = g.facecam_position === 'top' ? 0 : gameplayH
+      const gameplayY = g.facecam_position === 'top' ? camH : 0
+
       ctx.fillStyle = '#050505'
       ctx.fillRect(0, 0, cw, ch)
-      ctx.drawImage(v, sx, sy, cropW, cropH, 0, gameplayY, cw, gameplayH)
+
+      // 1. Facecam cover crop from gaming.facecam_box -> (0, camY, cw, camH)
       const b = g.facecam_box
-      const fx = Math.round(cw * b.x)
-      const fy = Math.round(ch * b.y)
-      const fw = Math.round(cw * b.w)
-      const fh = Math.round(ch * b.h)
-      ctx.drawImage(v, 0, 0, v.videoWidth, v.videoHeight, fx, fy, fw, fh)
-      if (g.divider.enabled) {
-        ctx.strokeStyle = g.divider.color
-        ctx.lineWidth = g.divider.thickness
-        ctx.beginPath()
-        ctx.moveTo(0, gameplayY)
-        ctx.lineTo(cw, gameplayY)
-        ctx.stroke()
+      const boxX = clamp(b.x * vw, 0, vw - 1)
+      const boxY = clamp(b.y * vh, 0, vh - 1)
+      const boxW = clamp(b.w * vw, 1, vw - boxX)
+      const boxH = clamp(b.h * vh, 1, vh - boxY)
+      const camTargetAspect = cw / Math.max(1, camH)
+      const boxAspect = boxW / Math.max(1, boxH)
+      let fSx = boxX
+      let fSy = boxY
+      let fSw = boxW
+      let fSh = boxH
+      if (boxAspect > camTargetAspect) {
+        fSw = boxH * camTargetAspect
+        fSx = boxX + (boxW - fSw) / 2
+      } else {
+        fSh = boxW / camTargetAspect
+        fSy = boxY + (boxH - fSh) / 2
+      }
+      ctx.drawImage(v, fSx, fSy, fSw, fSh, 0, camY, cw, camH)
+
+      // 2. Gameplay cover crop with focus + zoom -> (0, gameplayY, cw, gameplayH)
+      const gameTargetAspect = cw / Math.max(1, gameplayH)
+      const videoAspect = vw / vh
+      const zoom = Math.max(1, g.gameplay_focus.zoom)
+      let gBaseW = vw
+      let gBaseH = vh
+      if (videoAspect > gameTargetAspect) {
+        gBaseW = vh * gameTargetAspect
+      } else {
+        gBaseH = vw / gameTargetAspect
+      }
+      const gCropW = gBaseW / zoom
+      const gCropH = gBaseH / zoom
+      const gSx = clamp((vw - gCropW) * g.gameplay_focus.x, 0, vw - gCropW)
+      const gSy = clamp((vh - gCropH) * g.gameplay_focus.y, 0, vh - gCropH)
+      ctx.drawImage(v, gSx, gSy, gCropW, gCropH, 0, gameplayY, cw, gameplayH)
+
+      // 3. Divider at seam
+      if (g.divider_height > 0) {
+        const seamY = g.facecam_position === 'top' ? camH : gameplayH
+        ctx.fillStyle = g.divider_color
+        ctx.fillRect(0, Math.round(seamY - g.divider_height / 2), cw, g.divider_height)
       }
     } catch { /* ignore decode errors */ }
   }
 
-  // Gambar blur background saat komponen siap atau saat pause / seek / loaded
+  const drawFrameRef = useRef(drawBlurFrame)
+  drawFrameRef.current = drawBlurFrame
+
+  // Gambar blur background / gaming_split saat komponen siap, state berubah, atau pause/seek
   const needCanvas = isBlur || layoutMode === 'gaming_split'
   useEffect(() => {
     if (!needCanvas) return
-    drawBlurFrame()
-  }, [needCanvas, videoSize, currentTime])
+    drawFrameRef.current()
+  }, [needCanvas, layoutMode, gaming, virtualDims.w, virtualDims.h, videoSize, currentTime])
 
   useEffect(() => {
     if (!needCanvas || !playing) return
     let animId
     const loop = () => {
-      drawBlurFrame()
+      drawFrameRef.current()
       animId = requestAnimationFrame(loop)
     }
     animId = requestAnimationFrame(loop)
@@ -864,7 +903,7 @@ export default function Editor({ clip, onBack }) {
       handleSave()
     }, 800)
     return () => clearTimeout(timer)
-  }, [cuts, cropX, layoutMode, hookBanner, hookFont, subtitleFont, caption, subtitle, subtitleFontSize, rows, aspectRatio, saveState])
+  }, [cuts, cropX, layoutMode, gaming, hookBanner, hookFont, subtitleFont, caption, subtitle, subtitleFontSize, rows, aspectRatio, saveState])
 
   const handleSave = async () => {
     if (abortControllerRef.current) {
@@ -928,7 +967,7 @@ export default function Editor({ clip, onBack }) {
             aspect_ratio: ['9:16', '1:1', '4:3', '16:9'].includes(aspectRatio) ? aspectRatio : '9:16',
             crop_x: safeCropX,
             layout_mode: layoutMode,
-            gaming,
+            gaming: sanitizeGaming(gaming),
             hook_banner: {
               enabled: Boolean(hookBanner.enabled),
               text: String(hookBanner.text || '').trim(),
@@ -958,6 +997,9 @@ export default function Editor({ clip, onBack }) {
     } catch (err) {
       if (err?.name === 'AbortError') return
       const status = err?.status ? `${err.status}` : ''
+      if (err?.status === 422 && err?.body?.errors) {
+        console.warn('[save] 422', err.body.errors)
+      }
       const firstValidationErr = err?.body?.errors
         ? Object.values(err.body.errors).flat()[0]
         : null
@@ -1238,15 +1280,18 @@ export default function Editor({ clip, onBack }) {
                 >
                   {/* Blur Background / Gaming Split Canvas Layer */}
                   {(isBlur || layoutMode === 'gaming_split') && (
-                    <div className="absolute inset-0 pointer-events-none overflow-hidden">
+                    <div
+                      className="absolute inset-0 pointer-events-none overflow-hidden"
+                      style={{ zIndex: layoutMode === 'gaming_split' ? 10 : 0 }}
+                    >
                       <canvas
                         ref={canvasRef}
-                        width={layoutMode === 'gaming_split' ? 1080 : 270}
-                        height={layoutMode === 'gaming_split' ? 1920 : 480}
+                        width={layoutMode === 'gaming_split' ? virtualDims.w : 270}
+                        height={layoutMode === 'gaming_split' ? virtualDims.h : 480}
                         aria-hidden="true"
                         style={
                           layoutMode === 'gaming_split'
-                            ? undefined
+                            ? { width: '100%', height: '100%' }
                             : { transform: 'scale(1.18)', filter: 'blur(32px) brightness(0.75)' }
                         }
                         className="h-full w-full object-cover"
@@ -1293,23 +1338,37 @@ export default function Editor({ clip, onBack }) {
                       setIsBuffering(false)
                     }}
                     style={
-                      geom && !isBlur && geom.range > 0
+                      layoutMode === 'gaming_split'
                         ? {
                             position: 'absolute',
-                            height: '100%',
-                            width: `${geom.dispW}px`,
-                            maxWidth: 'none',
-                            left: `${-cropX * geom.range}px`,
-                            top: 0,
-                            objectFit: 'cover',
-                          }
-                        : {
+                            inset: 0,
                             width: '100%',
                             height: '100%',
-                            objectFit: isBlur ? 'contain' : 'cover',
+                            objectFit: 'contain',
                           }
+                        : geom && !isBlur && geom.range > 0
+                          ? {
+                              position: 'absolute',
+                              height: '100%',
+                              width: `${geom.dispW}px`,
+                              maxWidth: 'none',
+                              left: `${-cropX * geom.range}px`,
+                              top: 0,
+                              objectFit: 'cover',
+                            }
+                          : {
+                              width: '100%',
+                              height: '100%',
+                              objectFit: isBlur ? 'contain' : 'cover',
+                            }
                     }
-                    className={isBlur ? 'relative z-10' : 'relative'}
+                    className={
+                      layoutMode === 'gaming_split'
+                        ? 'z-0 opacity-0 pointer-events-none'
+                        : isBlur
+                          ? 'relative z-10'
+                          : 'relative'
+                    }
                   />
 
                   {/* Indikator Buffering Halus */}
@@ -1364,7 +1423,7 @@ export default function Editor({ clip, onBack }) {
                           : subtitle.position === 'middle'
                             ? '50%'
                             : subtitle.position === 'seam'
-                              ? `${(gaming.facecam_position === 'top' ? gaming.facecam_ratio : 1 - gaming.facecam_ratio) * 100}%`
+                              ? `${(gaming.facecam_position === 'top' ? gaming.split_ratio : 1 - gaming.split_ratio) * 100}%`
                               : 'auto',
                         bottom: subtitle.position === 'bottom' ? `${subtitleVirtualMarginV}px` : 'auto',
                         transform: subtitle.position === 'middle' || subtitle.position === 'seam' ? 'translateY(-50%)' : 'none',
@@ -1740,7 +1799,7 @@ export default function Editor({ clip, onBack }) {
                     </button>
                      <button
                        type="button"
-                       onClick={() => { setLayoutMode('gaming_split'); setAspectRatio('9:16'); setSaveState('idle'); }}
+                       onClick={() => { setLayoutMode('gaming_split'); setGaming((prev) => gamingWithDefaults(prev)); setAspectRatio('9:16'); setSaveState('idle'); }}
                        className={`rounded-lg border p-2 text-xs font-medium transition ${
                          layoutMode === 'gaming_split'
                            ? 'border-emerald-400 bg-emerald-400/15 text-emerald-300 font-bold'
@@ -1766,11 +1825,25 @@ export default function Editor({ clip, onBack }) {
                 {layoutMode === 'gaming_split' && (
                   <div className="border-t border-emerald-500/20 pt-3 space-y-3">
                     <p className="font-mono text-[11px] uppercase tracking-wider text-emerald-300 mb-2 font-semibold">Kontrol Gaming Layout</p>
-                    <div className="relative aspect-video overflow-hidden rounded-lg border border-zinc-700 bg-zinc-950">
+                    <div
+                      ref={gamingPreviewRef}
+                      className="relative aspect-video overflow-hidden rounded-lg border border-zinc-700 bg-zinc-950 touch-none"
+                      onPointerMove={handleGamingPointerMove}
+                      onPointerUp={handleGamingPointerUp}
+                      onPointerCancel={handleGamingPointerUp}
+                      onDoubleClick={handleGamingFocus}
+                    >
                       <video src={`/api/clips/${clip.id}/video`} muted playsInline preload="metadata" className="h-full w-full object-cover" aria-label="Mini-preview sumber gaming" />
                       <div className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-white/70" />
-                      <div className="absolute left-[3%] top-[8%] h-[38%] w-[30%] rounded border-2 border-emerald-400 bg-emerald-400/10 shadow-[0_0_14px_rgba(52,211,153,.4)]" />
-                      <span className="absolute left-[5%] top-[11%] font-mono text-[9px] font-bold text-emerald-300">FACECAM</span>
+                      <div
+                        className="absolute rounded border-2 border-emerald-400 bg-emerald-400/10 shadow-[0_0_14px_rgba(52,211,153,.4)]"
+                        style={{ left: `${gaming.facecam_box.x * 100}%`, top: `${gaming.facecam_box.y * 100}%`, width: `${gaming.facecam_box.w * 100}%`, height: `${gaming.facecam_box.h * 100}%` }}
+                        onPointerDown={handleGamingPointerDown('move')}
+                      >
+                        <span className="pointer-events-none absolute left-1 top-1 font-mono text-[9px] font-bold text-emerald-300">FACECAM</span>
+                        <span className="absolute bottom-0 right-0 h-3 w-3 cursor-se-resize rounded-tl bg-emerald-400" onPointerDown={handleGamingPointerDown('resize')} />
+                      </div>
+                      <span className="pointer-events-none absolute bottom-1 left-2 rounded bg-black/60 px-1 text-[9px] text-zinc-300">Drag facecam · double-click focus</span>
                     </div>
                     <div className="grid grid-cols-2 gap-1.5">
                       {[['0.03','0.62','Kiri Bawah'],['0.67','0.62','Kanan Bawah'],['0.03','0.05','Kiri Atas'],['0.67','0.05','Kanan Atas']].map(([x,y,label]) => (
@@ -1780,11 +1853,11 @@ export default function Editor({ clip, onBack }) {
                     <div className="flex gap-1.5">
                       {['top', 'bottom'].map((pos) => <button key={pos} type="button" onClick={() => { setGaming((p) => ({ ...p, facecam_position: pos })); setSaveState('idle') }} className={`flex-1 rounded border py-1.5 text-[10px] ${gaming.facecam_position === pos ? 'border-emerald-400 text-emerald-300' : 'border-zinc-800 text-zinc-400'}`}>{pos === 'top' ? 'Atas' : 'Bawah'}</button>)}
                     </div>
-                    <label className="block font-mono text-[10px] text-zinc-400">Porsi Facecam: {Math.round(gaming.facecam_ratio * 100)}%
-                      <input type="range" min="0.2" max="0.5" step="0.01" value={gaming.facecam_ratio} onChange={(e) => { setGaming((p) => ({ ...p, facecam_ratio: Number(e.target.value) })); setSaveState('idle') }} className="mt-1 w-full accent-emerald-400" />
+                    <label className="block font-mono text-[10px] text-zinc-400">Porsi Facecam: {Math.round(gaming.split_ratio * 100)}%
+                      <input type="range" min="0.2" max="0.5" step="0.01" value={gaming.split_ratio} onChange={(e) => { setGaming((p) => ({ ...p, split_ratio: Number(e.target.value) })); setSaveState('idle') }} className="mt-1 w-full accent-emerald-400" />
                     </label>
-                    <label className="block font-mono text-[10px] text-zinc-400">Zoom Gameplay: {gaming.gameplay_zoom.toFixed(1)}x
-                      <input type="range" min="1" max="2.2" step="0.1" value={gaming.gameplay_zoom} onChange={(e) => { setGaming((p) => ({ ...p, gameplay_zoom: Number(e.target.value) })); setSaveState('idle') }} className="mt-1 w-full accent-emerald-400" />
+                    <label className="block font-mono text-[10px] text-zinc-400">Zoom Gameplay: {gaming.gameplay_focus.zoom.toFixed(1)}x
+                      <input type="range" min="1" max="2.5" step="0.05" value={gaming.gameplay_focus.zoom} onChange={(e) => { setGaming((p) => ({ ...p, gameplay_focus: { ...p.gameplay_focus, zoom: Number(e.target.value) } })); setSaveState('idle') }} className="mt-1 w-full accent-emerald-400" />
                     </label>
                     <label className="block font-mono text-[10px] text-zinc-400">Fokus Gameplay
                       <input type="range" min="0" max="1" step="0.01" value={gaming.gameplay_focus.x} onChange={(e) => { setGaming((p) => ({ ...p, gameplay_focus: { ...p.gameplay_focus, x: Number(e.target.value) } })); setSaveState('idle') }} className="mt-1 w-full accent-emerald-400" />

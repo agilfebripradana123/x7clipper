@@ -252,11 +252,15 @@ export async function prepareClip(job, {
     const wholeClipCut = [{ start: 0, end: Number(clipDur.toFixed(3)), active: true }];
     const currentConfig = clip.edit_config_json ?? {};
 
-    const updatedConfig = agentConfig || {
+    const updatedConfig = {
       ...currentConfig,
-      cuts: currentConfig.cuts && currentConfig.cuts.length > 0 ? currentConfig.cuts : wholeClipCut,
-      trim_start: 0,
-      trim_end: Number(clipDur.toFixed(3)),
+      ...(agentConfig || {}),
+      ...(currentConfig.gaming || agentConfig?.gaming ? {
+        gaming: { ...(currentConfig.gaming || {}), ...(agentConfig?.gaming || {}) },
+      } : {}),
+      cuts: agentConfig?.cuts ?? (currentConfig.cuts && currentConfig.cuts.length > 0 ? currentConfig.cuts : wholeClipCut),
+      trim_start: agentConfig?.trim_start ?? 0,
+      trim_end: agentConfig?.trim_end ?? Number(clipDur.toFixed(3)),
     };
 
     await db.markClipReady(clip.id, { rawClipPath: clipPath, subtitles, editConfig: updatedConfig });

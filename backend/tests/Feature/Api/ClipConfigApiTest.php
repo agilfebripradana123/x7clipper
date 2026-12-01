@@ -110,6 +110,58 @@ class ClipConfigApiTest extends TestCase
             ->assertJsonPath('data.edit_config_json.gaming.divider_height', 4);
     }
 
+    public function test_accepts_partial_gaming_config_with_safe_defaults(): void
+    {
+        $clip = $this->makeClip();
+
+        $this->patchJson("/api/clips/{$clip->id}/config", [
+            'edit_config' => [
+                'layout_mode' => 'gaming_split',
+                'subtitle_position' => 'seam',
+                'gaming' => [
+                    'split_ratio' => '0.4',
+                ],
+            ],
+        ])->assertOk()
+            ->assertJsonPath('data.edit_config_json.layout_mode', 'gaming_split')
+            ->assertJsonPath('data.edit_config_json.subtitle_position', 'seam')
+            ->assertJsonPath('data.edit_config_json.gaming.split_ratio', 0.4)
+            ->assertJsonPath('data.edit_config_json.gaming.facecam_position', 'top')
+            ->assertJsonPath('data.edit_config_json.gaming.facecam_box.x', 0.02)
+            ->assertJsonPath('data.edit_config_json.gaming.facecam_box.y', 0.65)
+            ->assertJsonPath('data.edit_config_json.gaming.facecam_box.w', 0.22)
+            ->assertJsonPath('data.edit_config_json.gaming.facecam_box.h', 0.3)
+            ->assertJsonPath('data.edit_config_json.gaming.gameplay_focus.zoom', 1.15)
+            ->assertJsonPath('data.edit_config_json.gaming.divider_color', '#FFE600')
+            ->assertJsonPath('data.edit_config_json.gaming.divider_height', 4);
+    }
+
+    public function test_normalizes_facecam_box_overflow_and_numeric_strings(): void
+    {
+        $clip = $this->makeClip();
+
+        $res = $this->patchJson("/api/clips/{$clip->id}/config", [
+            'edit_config' => [
+                'layout_mode' => 'gaming_split',
+                'gaming' => [
+                    'facecam_box' => [
+                        'x' => 0.80,
+                        'y' => -0.0001,
+                        'w' => 0.20001,
+                        'h' => 0.30,
+                    ],
+                    'divider_height' => '4',
+                ],
+            ],
+        ])->assertOk();
+
+        $gaming = $res->json('data.edit_config_json.gaming');
+        $this->assertLessThanOrEqual(1.0, $gaming['facecam_box']['x'] + $gaming['facecam_box']['w']);
+        $this->assertGreaterThanOrEqual(0.0, $gaming['facecam_box']['y']);
+        $this->assertSame(0, $gaming['facecam_box']['y']);
+        $this->assertSame(4, $gaming['divider_height']);
+    }
+
     public function test_accepts_seam_subtitle_position_object(): void
     {
         $clip = $this->makeClip();
@@ -119,7 +171,7 @@ class ClipConfigApiTest extends TestCase
         ])->assertOk()->assertJsonPath('data.edit_config_json.subtitle.position', 'seam');
     }
 
-    public function test_rejects_invalid_gaming_config(): void
+    public function test_clamps_out_of_range_gaming_config(): void
     {
         $clip = $this->makeClip();
 
@@ -133,12 +185,11 @@ class ClipConfigApiTest extends TestCase
                     'divider_height' => 20,
                 ],
             ],
-        ])->assertStatus(422)->assertJsonValidationErrors([
-            'edit_config.gaming.split_ratio',
-            'edit_config.gaming.facecam_box.w',
-            'edit_config.gaming.gameplay_focus.zoom',
-            'edit_config.gaming.divider_height',
-        ]);
+        ])->assertOk()
+            ->assertJsonPath('data.edit_config_json.gaming.split_ratio', 0.5)
+            ->assertJsonPath('data.edit_config_json.gaming.facecam_box.w', 0.08)
+            ->assertJsonPath('data.edit_config_json.gaming.gameplay_focus.zoom', 2.5)
+            ->assertJsonPath('data.edit_config_json.gaming.divider_height', 12);
     }
 
     public function test_rejects_invalid_layout_mode_and_subtitle_position(): void
