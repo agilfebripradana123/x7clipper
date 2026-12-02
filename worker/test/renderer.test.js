@@ -459,7 +459,7 @@ test('renderClip tanpa subtitle tidak menulis ASS', async () => {
   assert.equal(written.length, 0);
 });
 
-test('renderClip melempar error saat ffmpeg exit non-zero', async () => {
+test('renderClip melempar error dengan baris penyebab asli saat ffmpeg exit non-zero', async () => {
   await assert.rejects(
     renderClip({
       clip: CLIP,
@@ -471,9 +471,12 @@ test('renderClip melempar error saat ffmpeg exit non-zero', async () => {
       makeDir: async () => {},
       write: async () => {},
       remove: async () => {},
-      spawnFn: fakeSpawn({ stderr: 'Invalid argument', code: 1 }),
+      spawnFn: fakeSpawn({
+        stderr: '[Parsed_crop_6 @ 0000] Unknown function in clamp\nConversion failed!',
+        code: 1,
+      }),
     }),
-    /FFmpeg gagal \(exit 1\): Invalid argument/,
+    /FFmpeg gagal \(exit 1\): \[Parsed_crop_6 @ 0000\] Unknown function in clamp/,
   );
 });
 
@@ -544,5 +547,5 @@ test('buildFilters gaming facecam_focus zoom > 1 mem-crop area lebih sempit di d
       facecam_focus: { x: 0.6, y: 0.4, zoom: 1.5 },
     },
   });
-  assert.ok(filter.includes("crop=w='iw*0.4':h='ih*0.4':x='iw*0.1':y='ih*0.1',crop=w='iw/1.5':h='ih/1.5':x='clamp(iw*0.6-ow/2,0,iw-ow)':y='clamp(ih*0.4-oh/2,0,ih-oh)'"));
+  assert.ok(filter.includes("crop=w='iw*0.4':h='ih*0.4':x='iw*0.1':y='ih*0.1',crop=w='iw/1.5':h='ih/1.5':x='clip(iw*0.6-ow/2,0,iw-ow)':y='clip(ih*0.4-oh/2,0,ih-oh)'"));
 });

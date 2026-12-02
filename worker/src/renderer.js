@@ -103,7 +103,7 @@ export function buildFilters({
     const box = safeGaming.facecam_box;
     const camFocus = safeGaming.facecam_focus;
     const camFocusCrop = camFocus.zoom > 1
-      ? `,crop=w='iw/${camFocus.zoom}':h='ih/${camFocus.zoom}':x='clamp(iw*${camFocus.x}-ow/2,0,iw-ow)':y='clamp(ih*${camFocus.y}-oh/2,0,ih-oh)'`
+      ? `,crop=w='iw/${camFocus.zoom}':h='ih/${camFocus.zoom}':x='clip(iw*${camFocus.x}-ow/2,0,iw-ow)':y='clip(ih*${camFocus.y}-oh/2,0,ih-oh)'`
       : '';
     const camFilter = safeGaming.facecam_fit === 'contain'
       ? `[vcam]crop=w='iw*${box.w}':h='ih*${box.h}':x='iw*${box.x}':y='ih*${box.y}'${camFocusCrop},scale=${camW}:${camH}:force_original_aspect_ratio=decrease:flags=lanczos,pad=${camW}:${camH}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,format=yuv420p[cam]`
@@ -112,7 +112,7 @@ export function buildFilters({
     const zoom = focus.zoom;
     const gameWExpr = `min(iw,ih*${gameW}/${gameH})/${zoom}`;
     const gameHExpr = `min(ih,iw*${gameH}/${gameW})/${zoom}`;
-    const gameFilter = `[vgame]crop=w='${gameWExpr}':h='${gameHExpr}':x='clamp(iw*${focus.x}-ow/2,0,iw-ow)':y='clamp(ih*${focus.y}-oh/2,0,ih-oh)',scale=${gameW}:${gameH}:flags=lanczos[game]`;
+    const gameFilter = `[vgame]crop=w='${gameWExpr}':h='${gameHExpr}':x='clip(iw*${focus.x}-ow/2,0,iw-ow)':y='clip(ih*${focus.y}-oh/2,0,ih-oh)',scale=${gameW}:${gameH}:flags=lanczos[game]`;
     const divH = safeGaming.divider_height;
     let stack;
     let div = '';
@@ -285,6 +285,7 @@ function runFfmpeg(ffmpeg, args, { spawnFn = spawn, totalSec, onProgress = () =>
     const child = spawnFn(ffmpeg, args);
     let stderrTail = '';
     let buffer = '';
+    console.log(`[renderer] ffmpeg args: ${JSON.stringify(args)}`);
 
     child.stdout?.on('data', (chunk) => {
       buffer += chunk.toString();
@@ -297,13 +298,20 @@ function runFfmpeg(ffmpeg, args, { spawnFn = spawn, totalSec, onProgress = () =>
     });
 
     child.stderr?.on('data', (chunk) => {
-      stderrTail = (stderrTail + chunk.toString()).slice(-2000);
+      stderrTail = (stderrTail + chunk.toString()).slice(-6000);
     });
 
     child.on('error', reject);
     child.on('close', (code) => {
-      if (code === 0) resolvePromise();
-      else reject(new Error(`FFmpeg gagal (exit ${code}): ${stderrTail.trim().split(/\r?\n/).pop() ?? 'tanpa pesan'}`));
+      if (code === 0) {
+        resolvePromise();
+        return;
+      }
+      const lines = stderrTail.trim().split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const causeLines = lines.filter((l) => /(Error|Invalid|Cannot|No such|Unknown|\[Parsed_|\[AVFilterGraph|\[vf#|\[fc#)/i.test(l));
+      const detail = (causeLines.length > 0 ? causeLines.slice(-6) : lines.slice(-10)).join(' | ') || 'tanpa pesan';
+      console.error(`[renderer] FFmpeg gagal (exit ${code}). Detail:\n${lines.slice(-15).join('\n')}`);
+      reject(new Error(`FFmpeg gagal (exit ${code}): ${detail}`));
     });
   });
 }

@@ -690,3 +690,15 @@ Dokumentasi jejak eksekusi setiap fase sesuai spesifikasi `PRD.md` dan panduan `
 - Menambahkan deklarasi state `const [showFacecamModal, setShowFacecamModal] = useState(false)` di `frontend/src/components/Editor.jsx`.
 - Audit `eslint --rule "no-undef: error"` pada `Editor.jsx` dan `FacecamCropper.jsx`: **0 error**.
 - Hasil uji: `npm run build` (`frontend/`) — **PASS**.
+
+## [2026-12-02] Fix FFmpeg `EINVAL (-22)` pada Render `gaming_split` (`clip 262`)
+- **Root cause:** Ekspresi filter `crop` di `worker/src/renderer.js` memakai fungsi `clamp(...)` yang tidak dikenal oleh `libavutil/eval` FFmpeg (`[Parsed_crop_6] Unknown function in 'clamp(...)'`), sehingga memicu `Invalid argument` / exit `-22` (`4294967274`).
+- **Perbaikan:**
+  - Mengganti `clamp(...)` menjadi `clip(...)` pada `camFocusCrop` dan `gameFilter` di `worker/src/renderer.js`.
+  - Memperbaiki error reporting di `runFfmpeg()` (`stderrTail` 6000 char, memfilter baris penyebab asli seperti `[Parsed_`/`Unknown`/`Invalid`/`Error` alih-alih hanya mencetak `"Conversion failed!"`, plus log `ffmpeg args` dan `stderr`).
+  - Uji render langsung terhadap `clip-262.mp4` dengan config DB asli selesai dengan **exit code 0**.
+- **Hasil uji:**
+  - `npm test` (`worker/`): **PASS 125/125**.
+  - `php artisan test` (`backend/`): **PASS 58/58** (284 assertions).
+  - `npm run build` (`frontend/`): **PASS**.
+- **Status:** Selesai.
