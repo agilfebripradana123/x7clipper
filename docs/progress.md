@@ -749,3 +749,8 @@ Dokumentasi jejak eksekusi setiap fase sesuai spesifikasi `PRD.md` dan panduan `
   - `php artisan test` (`backend/`): **PASS 58/58** (296 assertions).
   - `npm run build` (`frontend/`): **PASS**.
 - **Status:** Selesai.
+
+## [2026-12-02] Hapus Preset 1-Klik di Web Editor
+- Menghapus panel `Hormozi`, `Podcast`, dan `Breaking` dari `frontend/src/components/Editor.jsx` agar konfigurasi editor diatur manual dan tidak tertimpa preset.
+- Menghapus helper `applyPreset` yang sudah tidak dipakai.
+- Hasil uji: `npm run build` (`frontend/`) — **PASS**.

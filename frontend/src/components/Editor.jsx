@@ -607,54 +607,6 @@ export default function Editor({ clip, onBack }) {
     }
   }
 
-  // 1-Click Presets
-  const applyPreset = (presetName) => {
-    setSaveState('idle')
-    if (presetName === 'hormozi') {
-      setLayoutMode('full_crop')
-      setHookBanner({ enabled: true, text: (hookBanner.text || clip.title || '').toUpperCase() })
-      setHookFont('anton')
-      setSubtitleFont('montserrat')
-      setSubtitleFontSize(78)
-      setSubtitle({
-        enabled: true,
-        position: 'middle',
-        color: '#FFFFFF',
-        highlight_color: '#FFE600',
-        highlight_keywords: subtitle.highlight_keywords.length > 0 ? subtitle.highlight_keywords : ['RAHASIA', 'PENTING', 'VIRAL'],
-        offset_sec: subtitle.offset_sec,
-      })
-    } else if (presetName === 'podcast') {
-      setLayoutMode('blur_bg')
-      setHookBanner({ enabled: true, text: (hookBanner.text || clip.title || '').toUpperCase() })
-      setHookFont('oswald')
-      setSubtitleFont('poppins')
-      setSubtitleFontSize(64)
-      setSubtitle({
-        enabled: true,
-        position: 'bottom',
-        color: '#FFFFFF',
-        highlight_color: '#4ADE80',
-        highlight_keywords: subtitle.highlight_keywords,
-        offset_sec: subtitle.offset_sec,
-      })
-    } else if (presetName === 'breaking') {
-      setLayoutMode('full_crop')
-      setHookBanner({ enabled: true, text: `BREAKING: ${(hookBanner.text || clip.title || '').toUpperCase()}` })
-      setHookFont('bebas')
-      setSubtitleFont('jakarta')
-      setSubtitleFontSize(64)
-      setSubtitle({
-        enabled: true,
-        position: 'bottom',
-        color: '#FACC15',
-        highlight_color: '#EF4444',
-        highlight_keywords: subtitle.highlight_keywords,
-        offset_sec: subtitle.offset_sec,
-      })
-    }
-  }
-
   const updateFacecamBox = (nextBox) => {
     setGaming((p) => sanitizeGaming({ ...p, facecam_box: nextBox }))
     setSaveState('idle')
@@ -2014,39 +1966,6 @@ export default function Editor({ clip, onBack }) {
                     </label>
                   </div>
                 )}
-
-                {/* 3 Preset 1-Klik */}
-                <div className="border-t border-zinc-800/80 pt-3">
-                  <p className="font-mono text-[11px] uppercase tracking-wider text-zinc-400 mb-2 font-semibold">
-                    Preset Cepat 1-Klik
-                  </p>
-                  <div className="grid grid-cols-3 gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => applyPreset('hormozi')}
-                      className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-2 text-center hover:border-accent hover:bg-zinc-800 transition"
-                    >
-                      <span className="block text-xs font-bold text-accent">Hormozi</span>
-                      <span className="text-[10px] text-zinc-500">Full Crop + Bold</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => applyPreset('podcast')}
-                      className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-2 text-center hover:border-accent hover:bg-zinc-800 transition"
-                    >
-                      <span className="block text-xs font-bold text-ok">Podcast</span>
-                      <span className="text-[10px] text-zinc-500">Blur BG + Clean</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => applyPreset('breaking')}
-                      className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-2 text-center hover:border-accent hover:bg-zinc-800 transition"
-                    >
-                      <span className="block text-xs font-bold text-fail">Breaking</span>
-                      <span className="text-[10px] text-zinc-500">News Punch</span>
-                    </button>
-                  </div>
-                </div>
 
                 {/* Hook Banner Input & Font 2 Kolom */}
                 <div className="border-t border-zinc-800/80 pt-3">
