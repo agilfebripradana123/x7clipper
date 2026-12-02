@@ -653,6 +653,19 @@ export default function Editor({ clip, onBack }) {
     }
   }
 
+  const updateFacecamBox = (nextBox) => {
+    setGaming((p) => sanitizeGaming({ ...p, facecam_box: nextBox }))
+    setSaveState('idle')
+  }
+
+  const updateFacecamBoxPct = (key, rawPercent) => {
+    const pct = Number(rawPercent)
+    if (!Number.isFinite(pct)) return
+    const val = clamp(pct / 100, key === 'w' || key === 'h' ? 0.04 : 0, 1)
+    setGaming((p) => sanitizeGaming({ ...p, facecam_box: { ...p.facecam_box, [key]: val } }))
+    setSaveState('idle')
+  }
+
   const seekTo = (t) => {
     const v = videoRef.current
     if (!v) return
