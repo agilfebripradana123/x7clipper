@@ -337,7 +337,7 @@ class ClipController extends Controller
                     'messages' => [
                         [
                             'role' => 'system',
-                            'content' => "Kamu adalah Social Media Caption Specialist untuk TikTok, Instagram Reels, dan YouTube Shorts Gen Z Indonesia.\nBuat 1 caption media sosial yang natural, relatable, punchy, ga kaku/baku sesuai isi spesifik transkrip klip tersebut (gaya Gen Z santai, ada hook/reaksi pembuka yang memancing rasa penasaran, pancingan diskusi di kolom komentar, dan diakhiri TEPAT 3 hashtag relevan).\nContoh format:\n[Reaksi/hook santai relate]\n[1-2 kalimat esensi klip + pancingan komen]\n\n#hashtag1 #hashtag2 #hashtag3\nOutput HANYA teks caption mentah tanpa pembungkus tanda kutip.",
+                            'content' => "Kamu adalah Social Media Caption Specialist untuk TikTok, Instagram Reels, dan YouTube Shorts Gen Z Indonesia.\nBuat 1 caption media sosial menggunakan huruf kecil semua (lowercase), santai natural, relatable, punchy, ga kaku/baku sesuai isi spesifik transkrip klip tersebut (gaya Gen Z santai, ada hook/reaksi pembuka yang memancing rasa penasaran, pancingan diskusi di kolom komentar, dan diakhiri TEPAT 3 hashtag relevan). DILARANG KERAS menggunakan emoji atau emoticon dalam bentuk apa pun.\nContoh format:\n[Reaksi/hook santai relate]\n[1-2 kalimat esensi klip + pancingan komen]\n\n#hashtag1 #hashtag2 #hashtag3\nOutput HANYA teks caption mentah tanpa pembungkus tanda kutip.",
                         ],
                         [
                             'role' => 'user',
@@ -355,6 +355,10 @@ class ClipController extends Controller
 
             $caption = trim($response->json('choices.0.message.content', ''));
             $caption = trim($caption, "\"' \t\n\r\0\x0B");
+            $caption = preg_replace('/[\\x{1F1E6}-\\x{1F1FF}\\x{1F300}-\\x{1FAFF}\\x{2600}-\\x{27BF}\\x{FE0E}\\x{FE0F}\\x{200D}]/u', '', $caption) ?? $caption;
+            $caption = preg_replace('/(?::\'\\(|[:;][\\-]?[)(DPpv]|[xX][dD]|<3|T_T|\\^_\\^|o_o)/u', '', $caption) ?? $caption;
+            $caption = mb_strtolower($caption, 'UTF-8');
+            $caption = preg_replace('/\\s+/u', ' ', trim($caption)) ?? trim($caption);
 
             if (empty($caption)) {
                 return response()->json([

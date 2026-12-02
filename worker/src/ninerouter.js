@@ -1,3 +1,5 @@
+import { sanitizeSocialCaption } from './captionSanitizer.js';
+
 export class NineRouterError extends Error {
   constructor(msg, status) { super(msg); this.name = 'NineRouterError'; this.status = status; }
 }
@@ -28,7 +30,7 @@ ATURAN WAJIB:
    - "hook_banner_text": Judul hook punchy maksimal 6 kata (KAPITAL SEMUA) untuk banner atas video.
    - "recommended_layout": "full_crop" (fokus 1 orang/reaksi tajam) atau "blur_bg" (jika konten lebar/grafik/banyak orang).
    - "highlight_keywords": array 3–8 kata kunci penting dari klip tersebut untuk di-highlight warna kontras.
-7. "suggested_caption": Tulis caption media sosial gaya Gen Z Indonesia yang natural, relatable, punchy, dan santai (ada hook/reaksi pembuka relate, pancingan diskusi/komentar, dan diakhiri TEPAT 3 hashtag relevan).
+7. "suggested_caption": Tulis caption media sosial gaya Gen Z Indonesia yang natural, relatable, punchy, dan santai (ada hook/reaksi pembuka relate, pancingan diskusi/komentar, dan diakhiri TEPAT 3 hashtag relevan). Tulis suggested_caption menggunakan huruf kecil semua (lowercase), santai natural, dan DILARANG keras menggunakan emoji atau emoticon dalam bentuk apa pun.
 
 FORMAT OUTPUT:
 {
@@ -136,7 +138,15 @@ export async function selectClipsFromChunk(formattedText, {
     const cleaned = cleanJsonString(content);
 
     try {
-      return JSON.parse(cleaned);
+      const parsed = JSON.parse(cleaned);
+      if (Array.isArray(parsed?.clips)) {
+        parsed.clips = parsed.clips.map((clip) => (
+          clip?.suggested_caption != null
+            ? { ...clip, suggested_caption: sanitizeSocialCaption(clip.suggested_caption) }
+            : clip
+        ));
+      }
+      return parsed;
     } catch (err) {
       lastError = new NineRouterError(`JSON parse gagal (attempt ${attempt + 1}): ${err.message}`);
     }
@@ -153,7 +163,7 @@ ATURAN WAJIB:
 3. Durasi ideal: 60-150 detik (1-2,5 menit) untuk momen berbasis cerita/komedi/interaksi chat, dan lebih pendek hanya jika aksi tunggal tanpa dialog panjang. Dilarang memotong di tengah kalimat.
 4. Jika transkrip kosong, pilih murni berdasarkan timestamp kandidat sinyal (start_sec..end_sec).
 5. moment_type WAJIB salah satu: CLUTCH | RAGE | FUNNY | JUMPSCARE | EPIC.
-6. suggested_caption: gaya Gen Z Indonesia, santai/punchy, diakhiri TEPAT 3 hashtag spesifik yang relevan dengan game, karakter, atau konteks adegan. DILARANG mengulang template generik #gaming #clips #fyp di setiap klip.
+6. suggested_caption: gaya Gen Z Indonesia, santai/punchy, diakhiri TEPAT 3 hashtag spesifik yang relevan dengan game, karakter, atau konteks adegan. DILARANG mengulang template generik #gaming #clips #fyp di setiap klip. Tulis suggested_caption menggunakan huruf kecil semua (lowercase), santai natural, dan DILARANG keras menggunakan emoji atau emoticon dalam bentuk apa pun.
 
 FORMAT OUTPUT:
 {
@@ -206,7 +216,17 @@ export async function selectGamingMoments(candidates, {
     let content;
     try { content = JSON.parse(text).choices?.[0]?.message?.content ?? ''; } catch { content = parseResponseText(text); }
     if (content.trim().startsWith('data:')) content = parseResponseText(content);
-    try { return JSON.parse(cleanJsonString(content)); } catch (err) {
+    try {
+      const parsed = JSON.parse(cleanJsonString(content));
+      if (Array.isArray(parsed?.clips)) {
+        parsed.clips = parsed.clips.map((clip) => (
+          clip?.suggested_caption != null
+            ? { ...clip, suggested_caption: sanitizeSocialCaption(clip.suggested_caption) }
+            : clip
+        ));
+      }
+      return parsed;
+    } catch (err) {
       lastError = new NineRouterError(`JSON parse gagal (attempt ${attempt + 1}): ${err.message}`);
     }
   }

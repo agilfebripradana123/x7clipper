@@ -45,7 +45,7 @@ class ClipCaptionApiTest extends TestCase
                 'choices' => [
                     [
                         'message' => [
-                            'content' => "Gila sih relate parah! Komen di bawah menurut kalian gimana? #fyp #viral #sukses",
+                            'content' => "GILA SIH 😭 relate parah! :D Komen di bawah menurut kalian gimana? #FYP #VIRAL #SUKSES",
                         ],
                     ],
                 ],
@@ -58,7 +58,7 @@ class ClipCaptionApiTest extends TestCase
 
         $response->assertOk()
             ->assertJsonPath('data.id', $clip->id)
-            ->assertJsonPath('data.suggested_caption', 'Gila sih relate parah! Komen di bawah menurut kalian gimana? #fyp #viral #sukses');
+            ->assertJsonPath('data.suggested_caption', 'gila sih relate parah! komen di bawah menurut kalian gimana? #fyp #viral #sukses');
 
         Http::assertSent(function ($request) {
             $body = $request->data();
@@ -70,7 +70,7 @@ class ClipCaptionApiTest extends TestCase
         });
 
         $clip->refresh();
-        $this->assertSame('Gila sih relate parah! Komen di bawah menurut kalian gimana? #fyp #viral #sukses', $clip->suggested_caption);
+        $this->assertSame('gila sih relate parah! komen di bawah menurut kalian gimana? #fyp #viral #sukses', $clip->suggested_caption);
     }
 
     public function test_generate_caption_returns_502_when_9router_fails(): void

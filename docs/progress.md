@@ -702,3 +702,15 @@ Dokumentasi jejak eksekusi setiap fase sesuai spesifikasi `PRD.md` dan panduan `
   - `php artisan test` (`backend/`): **PASS 58/58** (284 assertions).
   - `npm run build` (`frontend/`): **PASS**.
 - **Status:** Selesai.
+
+## [2026-12-02] Format Caption Sosial Lowercase & Tanpa Emoji/Emoticon
+- **Worker (`worker/src/captionSanitizer.js`, `ninerouter.js`, `consumer.js`):**
+  - Tambah `sanitizeSocialCaption()` untuk menghapus Unicode emoji/pictograph, ZWJ, variation selector, keycap, bendera regional, modifier warna kulit, serta emoticon teks (`:)`, `:D`, `xD`, `<3`, `T_T`, `^_^`, `:v`, dll.), lalu konversi ke `.toLowerCase()` dan rapikan spasi.
+  - Perbarui `SYSTEM_PROMPT` (Regular) & `SYSTEM_PROMPT_GAMING` agar mewajibkan lowercase tanpa emoji/emoticon, dan sanitasi otomatis sebelum simpan ke DB.
+- **Backend (`backend/app/Http/Controllers/Api/ClipController.php`):**
+  - `generateCaption()` memperbarui prompt 9router + membersihkan emoji/emoticon, konversi `mb_strtolower`, dan rapikan spasi sebelum disimpan.
+- **Hasil uji:**
+  - `npm test` (`worker/`): **PASS 128/128**.
+  - `php artisan test` (`backend/`): **PASS 58/58** (284 assertions).
+  - `npm run build` (`frontend/`): **PASS**.
+- **Status:** Selesai.

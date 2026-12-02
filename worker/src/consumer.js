@@ -19,6 +19,7 @@ import { refineClipBoundaries, expandClipToMinDuration, expandTimestampRange } f
 import { validateClips, deduplicateClips, getDurationPreset } from './validator.js';
 import { detectJumpCuts } from './subtitleShift.js';
 import { runAutoEditorAgent } from './agents/autoEditorAgent.js';
+import { sanitizeSocialCaption } from './captionSanitizer.js';
 
 export const JOB_LIST = 'x7:jobs';
 export const MAX_ATTEMPTS = 3;
@@ -146,7 +147,15 @@ export async function analyzeProject(job, { db, getMetadata, getTranscript, sele
             start_sec = expanded.startSec;
             end_sec = expanded.endSec;
           }
-          return { ...clip, start_sec, end_sec, hook_type: clip.moment_type, reason: clip.hook_text, subtitle_json: [] };
+          return {
+            ...clip,
+            start_sec,
+            end_sec,
+            hook_type: clip.moment_type,
+            reason: clip.hook_text,
+            suggested_caption: sanitizeSocialCaption(clip.suggested_caption),
+            subtitle_json: [],
+          };
         })
         .sort((a, b) => (b.viral_score ?? 0) - (a.viral_score ?? 0))
         .slice(0, MAX_GAMING_CLIPS);
@@ -174,7 +183,8 @@ export async function analyzeProject(job, { db, getMetadata, getTranscript, sele
       throw new Error(`Semua ${chunks.length} chunk gagal dianalisis: ${lastChunkError.message}`);
     }
 
-    const clips = deduplicateClips(validateClips(rawClips, segmentMap, durationSec, { minSec: preset.minSec }));
+    const clips = deduplicateClips(validateClips(rawClips, segmentMap, durationSec, { minSec: preset.minSec }))
+      .map((clip) => ({ ...clip, suggested_caption: sanitizeSocialCaption(clip.suggested_caption) }));
     await db.saveClipsAndReady(project.id, clips);
     return { clips: clips.length, chunks: chunks.length };
   } catch (error) {
