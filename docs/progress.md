@@ -681,3 +681,7 @@ Dokumentasi jejak eksekusi setiap fase sesuai spesifikasi `PRD.md` dan panduan `
   - `npm test` (`worker/`): **PASS 125/125**.
   - `npm run build` (`frontend/`): **PASS** (`3.71s`).
 - **Status:** Selesai.
+
+## [2026-12-02] Fix `facecamAspectLock` Undeclared State di `Editor.jsx`
+- Menambahkan deklarasi state `const [facecamAspectLock, setFacecamAspectLock] = useState('free')` di `frontend/src/components/Editor.jsx`.
+- Hasil uji: `npm run build` (`frontend/`) — **PASS**.
