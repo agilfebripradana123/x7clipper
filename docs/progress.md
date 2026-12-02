@@ -730,3 +730,8 @@ Dokumentasi jejak eksekusi setiap fase sesuai spesifikasi `PRD.md` dan panduan `
   - `php artisan test` (`backend/`): **PASS 58/58** (296 assertions).
   - `npm run build` (`frontend/`): **PASS**.
 - **Status:** Selesai.
+
+## [2026-12-02] Caption Tone Admin Clipper: Natural, Singkat & Relevan
+- `worker/src/ninerouter.js`: prompt Regular & Gaming kini meminta gaya admin clipper TikTok/Reels Indonesia asli, bahasa tongkrongan, panggilan YouTuber yang natural, variasi angle, 5–11 kata di luar hashtag, 2–3 hashtag spesifik, serta melarang gaya berita formal dan template spam.
+- Sanitizer lowercase tanpa emoji/emoticon tetap diterapkan sebelum caption disimpan.
+- Hasil uji: worker 129/129 PASS, backend 58/58 PASS (296 assertions), frontend build PASS.

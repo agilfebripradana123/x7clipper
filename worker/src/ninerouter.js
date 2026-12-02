@@ -37,7 +37,14 @@ ATURAN WAJIB:
    - "hook_banner_text": Judul hook punchy maksimal 6 kata (KAPITAL SEMUA) untuk banner atas video.
    - "recommended_layout": "full_crop" (fokus 1 orang/reaksi tajam) atau "blur_bg" (jika konten lebar/grafik/banyak orang).
    - "highlight_keywords": array 3–8 kata kunci penting dari klip tersebut untuk di-highlight warna kontras.
-7. "suggested_caption": Tulis caption media sosial gaya Gen Z Indonesia yang natural, relatable, punchy, dan santai (ada hook/reaksi pembuka relate, pancingan diskusi/komentar, dan diakhiri TEPAT 3 hashtag relevan). Tulis suggested_caption menggunakan huruf kecil semua (lowercase), santai natural, dan DILARANG keras menggunakan emoji atau emoticon dalam bentuk apa pun.
+7. "suggested_caption": Tulis gaya admin clipper TikTok/Reels Indonesia asli (bahasa tongkrongan: "malah", "ujungnya", "eh", "sampe", "beneran", "ga nyangka", "pede banget", "kocak", "parah", "gini amat").
+   - DILARANG gaya berita formal ("X melakukan Y sehingga Z", "momen ketika...", "inilah reaksi...", "simak penjelasan...").
+   - Gunakan panggilan akrab/singkat YouTuber jika relevan (misal "bang windah", "om deddy", "bang radit") atau langsung kalimat reaksinya.
+   - Variasikan angle tiap klip (reaksi spontan/dry humor, sindiran halus/plot twist, pancingan komentar santai, atau kutipan nyelekit singkat).
+   - Panjang: 1 kalimat sangat pendek (5–11 kata di luar hashtag), huruf kecil semua (lowercase), TANPA emoji/emoticon.
+   - Akhiri 2–3 hashtag saja: #namachannel + 1–2 hashtag topik/game spesifik. DILARANG hashtag spam (#fyp #viral #clips #shorts #momenkocak #videohiburan).
+   - Contoh KAKU (DILARANG): "deddy corbuzier merasa terkejut mendengar kisah pengusaha sukses dari nol #deddycorbuzier #podcast #inspirasi"
+   - Contoh NATURAL (TIRU): "om deddy sampe melongo denger cerita mulai dari nol ini #deddycorbuzier #podcastindo"
 
 FORMAT OUTPUT:
 {
@@ -170,7 +177,14 @@ ATURAN WAJIB:
 3. Durasi ideal: 60-150 detik (1-2,5 menit) untuk momen berbasis cerita/komedi/interaksi chat, dan lebih pendek hanya jika aksi tunggal tanpa dialog panjang. Dilarang memotong di tengah kalimat.
 4. Jika transkrip kosong, pilih murni berdasarkan timestamp kandidat sinyal (start_sec..end_sec).
 5. moment_type WAJIB salah satu: CLUTCH | RAGE | FUNNY | JUMPSCARE | EPIC.
-6. suggested_caption: gaya Gen Z Indonesia, santai/punchy, diakhiri TEPAT 3 hashtag spesifik yang relevan dengan game, karakter, atau konteks adegan. DILARANG mengulang template generik #gaming #clips #fyp di setiap klip. Tulis suggested_caption menggunakan huruf kecil semua (lowercase), santai natural, dan DILARANG keras menggunakan emoji atau emoticon dalam bentuk apa pun.
+6. suggested_caption: Tulis gaya admin clipper TikTok/Reels Indonesia asli (bahasa tongkrongan: "malah", "ujungnya", "eh", "sampe", "beneran", "ga nyangka", "pede banget", "kocak", "parah", "gini amat").
+   - DILARANG gaya berita formal ("X melakukan Y sehingga Z", "momen ketika...", "inilah reaksi...", "simak penjelasan...").
+   - Gunakan panggilan akrab/singkat YouTuber jika relevan (misal "bang windah", "om deddy", "bang radit") atau langsung kalimat reaksinya.
+   - Variasikan angle tiap klip (reaksi spontan, plot twist, pancingan komentar santai, kutipan nyelekit).
+   - Panjang: 1 kalimat sangat pendek (5–11 kata di luar hashtag), huruf kecil semua (lowercase), TANPA emoji/emoticon.
+   - Akhiri 2–3 hashtag saja: #namachannel + 1–2 hashtag game/topik spesifik. DILARANG hashtag spam (#fyp #viral #clips #shorts #momenkocak #videohiburan).
+   - Contoh KAKU (DILARANG): "windah basudara mengalami kejadian lucu saat membantah komentar penonton #windahbasudara #gtavicecity #momenkocak"
+   - Contoh NATURAL (TIRU): "bang windah niatnya ngebantah malah kena skakmat google #windahbasudara #gtavicecity"
 
 FORMAT OUTPUT:
 {
