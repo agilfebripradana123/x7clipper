@@ -7,12 +7,17 @@ import { fileURLToPath } from 'node:url';
 const execFileAsync = promisify(execFile);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 
-export const MAX_GAMING_CLIPS = Math.max(1, Number(process.env.GAMING_MAX_CLIPS) || 5);
-export const MAX_GAMING_CANDIDATES = 7;
+export function getMaxGamingCandidates(durationSec = 0) {
+  const configured = Number.parseInt(process.env.GAMING_MAX_CANDIDATES, 10);
+  if (Number.isInteger(configured) && configured > 0) return configured;
+  if (durationSec > 5400) return 25;
+  if (durationSec > 1800) return 18;
+  return 12;
+}
 
 const REACTION_RE = /\b(anjir|gila|kaget|clutch|mati|pecah|wkwk+|haha+|omg|wtf|no way|bro|buset|sumpah)\b/gi;
 
-export function mergePeaks(peaks, { durationSec = 0, maxCandidates = MAX_GAMING_CANDIDATES } = {}) {
+export function mergePeaks(peaks, { durationSec = 0, maxCandidates = getMaxGamingCandidates(durationSec) } = {}) {
   const minGap = durationSec > 1800 ? 60 : 20;
   const sorted = [...peaks].sort((a, b) => a.peak_sec - b.peak_sec);
   const groups = [];
@@ -25,7 +30,7 @@ export function mergePeaks(peaks, { durationSec = 0, maxCandidates = MAX_GAMING_
   return groups.sort((a, b) => b.score - a.score).slice(0, maxCandidates);
 }
 
-export function extractHeatmapPeaks(heatmap = [], { durationSec = 0, maxCandidates = MAX_GAMING_CANDIDATES } = {}) {
+export function extractHeatmapPeaks(heatmap = [], { durationSec = 0, maxCandidates = getMaxGamingCandidates(durationSec) } = {}) {
   const values = heatmap.map((x) => typeof x === 'number' ? { time: 0, value: x } : x).filter((x) => Number.isFinite(Number(x.value)));
   return mergePeaks(
     values.filter((x, i) => Number(x.value) >= 0.65 && Number(x.value) >= Number(values[i - 1]?.value ?? -Infinity) && Number(x.value) >= Number(values[i + 1]?.value ?? -Infinity))
@@ -34,7 +39,7 @@ export function extractHeatmapPeaks(heatmap = [], { durationSec = 0, maxCandidat
   );
 }
 
-export function extractTranscriptPeaks(cues = [], durationSec = 0, maxCandidates = MAX_GAMING_CANDIDATES) {
+export function extractTranscriptPeaks(cues = [], durationSec = 0, maxCandidates = getMaxGamingCandidates(durationSec)) {
   const windows = new Map();
   for (const cue of cues) {
     const start = Number(cue.start ?? cue.start_sec ?? 0);
@@ -58,14 +63,14 @@ export function extractTranscriptPeaks(cues = [], durationSec = 0, maxCandidates
 
 export function buildAudioSampleRanges(durationSec) {
   if (!(durationSec > 2700)) return [];
-  return [0.15, 0.4, 0.65, 0.85].map((ratio) => {
+  return [0.10, 0.26, 0.42, 0.58, 0.74, 0.90].map((ratio) => {
     const startSec = Math.max(0, Math.round(durationSec * ratio));
     const endSec = Math.min(durationSec, startSec + 600);
     return { startSec, endSec };
   });
 }
 
-export function parseAstatsPeaks(stderr = [], { durationSec = 0, maxCandidates = MAX_GAMING_CANDIDATES } = {}) {
+export function parseAstatsPeaks(stderr = [], { durationSec = 0, maxCandidates = getMaxGamingCandidates(durationSec) } = {}) {
   const lines = Array.isArray(stderr) ? stderr : String(stderr).split(/\r?\n/);
   const points = [];
   let time = 0;
@@ -84,7 +89,7 @@ export function parseAstatsPeaks(stderr = [], { durationSec = 0, maxCandidates =
   );
 }
 
-export async function extractAudioPeaks(videoPathOrUrl, { projectId = 'unknown', durationSec = 0, run = execFileAsync, tmpDir = resolve(root, 'storage/tmp'), maxCandidates = MAX_GAMING_CANDIDATES } = {}) {
+export async function extractAudioPeaks(videoPathOrUrl, { projectId = 'unknown', durationSec = 0, run = execFileAsync, tmpDir = resolve(root, 'storage/tmp'), maxCandidates = getMaxGamingCandidates(durationSec) } = {}) {
   await mkdir(tmpDir, { recursive: true });
   const ytdlp = process.env.YTDLP_PATH || 'yt-dlp';
   const ffmpeg = process.env.FFMPEG_PATH || 'ffmpeg';

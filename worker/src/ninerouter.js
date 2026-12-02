@@ -169,10 +169,10 @@ export async function selectClipsFromChunk(formattedText, {
   throw lastError;
 }
 
-const SYSTEM_PROMPT_GAMING = `Kamu adalah AI Gaming Clipper & Editor viral. Tugasmu memilih minimal 1 dan maksimal 5 momen gaming terbaik (<= 5 klip) dari kandidat sinyal puncak (heatmap/audio peak/transcript burst) dengan prioritas momen paling viral/seru.
+const SYSTEM_PROMPT_GAMING = `Kamu adalah AI Gaming Clipper & Editor viral. Tugasmu memilih sebanyak mungkin momen gaming yang benar-benar kuat, seru, dan tidak tumpang tindih dari seluruh jendela kandidat sinyal puncak (heatmap/audio peak/transcript burst) yang diberikan.
 
 ATURAN WAJIB:
-1. Output HANYA JSON valid. Pilih maksimal 5 klip paling viral/seru.
+1. Output HANYA JSON valid. Pilih sebanyak mungkin momen yang benar-benar kuat, seru, dan tidak tumpang tindih.
 2. Tangkap satu alur momen utuh (Full Arc): Setup Lengkap (20-60 detik sebelum klimaks), Klimaks & Eskalasi utuh, dan Reaksi & Penutup Tuntas (15-45 detik sesudah klimaks).
 3. Durasi ideal: 60-150 detik (1-2,5 menit) untuk momen berbasis cerita/komedi/interaksi chat, dan lebih pendek hanya jika aksi tunggal tanpa dialog panjang. Dilarang memotong di tengah kalimat.
 4. Jika transkrip kosong, pilih murni berdasarkan timestamp kandidat sinyal (start_sec..end_sec).
@@ -201,7 +201,7 @@ FORMAT OUTPUT:
   ]
 }`;
 
-export async function selectGamingMoments(candidates, {
+async function selectGamingMomentsBatch(candidates, {
   baseUrl = process.env.NINEROUTER_BASE_URL,
   apiKey = process.env.NINEROUTER_API_KEY,
   model = process.env.NINEROUTER_MODEL,
@@ -252,4 +252,22 @@ export async function selectGamingMoments(candidates, {
     }
   }
   throw lastError;
+}
+
+export async function selectGamingMoments(candidates = [], opts = {}) {
+  if (candidates.length <= 10) return selectGamingMomentsBatch(candidates, opts);
+  const allClips = [];
+  let succeeded = 0;
+  let lastError;
+  for (let i = 0; i < candidates.length; i += 8) {
+    try {
+      const res = await selectGamingMomentsBatch(candidates.slice(i, i + 8), opts);
+      succeeded++;
+      if (Array.isArray(res?.clips)) allClips.push(...res.clips);
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  if (succeeded === 0 && lastError) throw lastError;
+  return { clips: allClips };
 }

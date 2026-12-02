@@ -1,9 +1,10 @@
 import { Component, useEffect, useRef, useState } from 'react'
-import { AlertTriangle, ChevronDown, ChevronLeft, ChevronRight, FileText, Link, ListFilter, PlaySquare, RefreshCw, Search, Trash2, Upload, X } from 'lucide-react'
+import { AlertTriangle, ChevronDown, ChevronLeft, ChevronRight, Clock3, FileText, Gamepad2, Link, ListFilter, Mic2, PlaySquare, RefreshCw, Search, Sparkles, Trash2, Upload, X } from 'lucide-react'
 import { createProject, getProject, uploadProject, getProjects, deleteProject } from './api'
 import StatusTracker from './components/StatusTracker'
 import ClipList from './components/ClipList'
 import Editor from './components/Editor'
+import DarkGradientBg from './components/ui/DarkGradientBg'
 
 class ErrorBoundary extends Component {
   constructor(props) {
@@ -406,8 +407,8 @@ export default function App() {
   const dotClass = isActive ? 'bg-accent' : status === 'ready' ? 'bg-ok' : 'bg-fail'
   const readoutClass = isActive ? 'text-muted' : status === 'ready' ? 'text-ok' : 'text-fail'
 
-  return (
-    <div className="relative flex min-h-screen flex-col">
+  const content = (
+    <>
       <header className="mx-auto flex w-full max-w-5xl items-center justify-between px-5 py-5 sm:px-8">
         <button
           type="button"
@@ -430,12 +431,13 @@ export default function App() {
         ) : (
           <>
         <div className="max-w-2xl">
-          <p
-            className="rise font-mono text-[11px] uppercase tracking-[0.18em] text-accent/90"
+          <div
+            className="rise inline-flex items-center gap-2 rounded-full border border-accent/25 bg-accent/10 px-3 py-1 font-mono text-[11px] uppercase tracking-[0.16em] text-accent"
             style={{ animationDelay: '0.05s' }}
           >
-            Sumber video
-          </p>
+            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+            AI Video Clipper
+          </div>
           <h1
             className="rise mt-4 font-display text-[clamp(2rem,6vw,3.4rem)] font-semibold leading-[1.04] tracking-[-0.02em] text-ink"
             style={{ animationDelay: '0.12s' }}
@@ -443,18 +445,22 @@ export default function App() {
             Ubah video panjang jadi <span className="text-accent">klip pendek</span>.
           </h1>
           <p
-            className="rise mt-5 max-w-xl text-[15px] leading-relaxed text-muted sm:text-base"
+            className="rise mt-4 max-w-xl text-[15px] leading-relaxed text-muted sm:text-base"
             style={{ animationDelay: '0.2s' }}
           >
-            Tempel tautan YouTube atau unggah berkas video + subtitle lokal. Sistem memilih momen terbaik dan menyiapkan klip untuk dirapikan.
+            Tempel link YouTube atau upload video lokal. AI langsung pilihkan momen paling menarik dan siapkan klipnya.
           </p>
         </div>
 
-        <div className="mt-9 max-w-3xl">
+        <div className="mt-8 max-w-3xl">
           {!project ? (
             <div className="rise" style={{ animationDelay: '0.28s' }}>
               {/* Tab Selector */}
-              <div role="tablist" aria-label="Sumber masukan video" className="mb-3 grid grid-cols-2 gap-1">
+              <div
+                role="tablist"
+                aria-label="Sumber masukan video"
+                className="mb-3 inline-grid w-full grid-cols-2 gap-1.5 rounded-xl border border-line bg-panel/60 p-1 sm:w-auto sm:min-w-[340px]"
+              >
                 <button
                   type="button"
                   role="tab"
@@ -466,14 +472,14 @@ export default function App() {
                     setFieldError(null)
                     setUploadErrors({})
                   }}
-                  className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-lg px-2.5 sm:px-3.5 py-2 font-mono text-xs transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                  className={`inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 font-mono text-xs transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                     sourceMode === 'youtube'
-                      ? 'border border-accent/40 bg-accent/10 font-medium text-accent'
-                      : 'border border-transparent text-muted hover:border-line hover:bg-panel-2 hover:text-ink'
+                      ? 'bg-accent/15 font-medium text-accent shadow-sm'
+                      : 'text-muted hover:bg-panel-2 hover:text-ink'
                   }`}
                 >
                   <LinkIcon />
-                  Tautan YouTube
+                  Link YouTube
                 </button>
                 <button
                   type="button"
@@ -486,14 +492,14 @@ export default function App() {
                     setFieldError(null)
                     setUploadErrors({})
                   }}
-                  className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 rounded-lg px-2.5 sm:px-3.5 py-2 font-mono text-xs transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                  className={`inline-flex items-center justify-center gap-2 rounded-lg px-3.5 py-2 font-mono text-xs transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                     sourceMode === 'upload'
-                      ? 'border border-accent/40 bg-accent/10 font-medium text-accent'
-                      : 'border border-transparent text-muted hover:border-line hover:bg-panel-2 hover:text-ink'
+                      ? 'bg-accent/15 font-medium text-accent shadow-sm'
+                      : 'text-muted hover:bg-panel-2 hover:text-ink'
                   }`}
                 >
                   <UploadIcon />
-                  Unggah Video Lokal
+                  Upload Lokal
                 </button>
               </div>
 
@@ -505,85 +511,124 @@ export default function App() {
                   onSubmit={handleSubmit}
                   noValidate
                 >
-                  <div className="relative rounded-2xl border border-line bg-panel/70 p-2 shadow-2xl backdrop-blur-sm sm:p-2.5">
-                    <div className="mb-2 flex flex-wrap items-center gap-1.5 px-1">
-                      <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-faint">
-                        Mode Konten:
-                      </span>
-                      <div role="radiogroup" aria-label="Mode konten" className="inline-flex rounded-lg border border-line bg-void/60 p-0.5">
+                  <div className="space-y-4 rounded-2xl border border-line bg-panel/75 p-4 shadow-2xl backdrop-blur-sm sm:p-5">
+                    <div>
+                      <p className="mb-2 font-mono text-[11px] uppercase tracking-[0.14em] text-faint">
+                        1. Pilih Mode Konten
+                      </p>
+                      <div role="radiogroup" aria-label="Mode konten" className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                         <button
                           type="button"
                           role="radio"
                           aria-checked={contentMode === 'regular'}
                           onClick={() => setContentMode('regular')}
                           disabled={creating}
-                          className={`rounded-md px-2.5 py-1 font-mono text-[11px] transition ${
+                          className={`flex items-start gap-3 rounded-xl border p-3 text-left transition ${
                             contentMode === 'regular'
-                              ? 'bg-accent/15 font-medium text-accent'
-                              : 'text-muted hover:text-ink'
+                              ? 'border-accent/50 bg-accent/10'
+                              : 'border-line bg-void/40 hover:border-line-2 hover:bg-panel-2/60'
                           }`}
                         >
-                          Podcast / Regular
+                          <span
+                            className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg border ${
+                              contentMode === 'regular'
+                                ? 'border-accent/40 bg-accent/15 text-accent'
+                                : 'border-line bg-panel text-muted'
+                            }`}
+                          >
+                            <Mic2 className="h-4 w-4" aria-hidden="true" />
+                          </span>
+                          <span className="min-w-0">
+                            <span
+                              className={`block text-xs font-semibold ${
+                                contentMode === 'regular' ? 'text-accent' : 'text-ink'
+                              }`}
+                            >
+                              Podcast / Regular
+                            </span>
+                            <span className="mt-0.5 block text-[11px] leading-snug text-muted">
+                              Obrolan, interview, edukasi, atau konten bicara.
+                            </span>
+                          </span>
                         </button>
+
                         <button
                           type="button"
                           role="radio"
                           aria-checked={contentMode === 'gaming'}
                           onClick={() => setContentMode('gaming')}
                           disabled={creating}
-                          className={`rounded-md px-2.5 py-1 font-mono text-[11px] transition ${
+                          className={`flex items-start gap-3 rounded-xl border p-3 text-left transition ${
                             contentMode === 'gaming'
-                              ? 'bg-emerald-500/15 font-medium text-emerald-400'
-                              : 'text-muted hover:text-ink'
+                              ? 'border-emerald-500/50 bg-emerald-500/10'
+                              : 'border-line bg-void/40 hover:border-line-2 hover:bg-panel-2/60'
                           }`}
                         >
-                          Gaming (Facecam + Momen)
+                          <span
+                            className={`mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg border ${
+                              contentMode === 'gaming'
+                                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-400'
+                                : 'border-line bg-panel text-muted'
+                            }`}
+                          >
+                            <Gamepad2 className="h-4 w-4" aria-hidden="true" />
+                          </span>
+                          <span className="min-w-0">
+                            <span
+                              className={`block text-xs font-semibold ${
+                                contentMode === 'gaming' ? 'text-emerald-400' : 'text-ink'
+                              }`}
+                            >
+                              Gaming (Facecam + Momen)
+                            </span>
+                            <span className="mt-0.5 block text-[11px] leading-snug text-muted">
+                              Deteksi momen lewat sinyal heatmap, reaksi, &amp; audio dengan jumlah rekomendasi fleksibel.
+                            </span>
+                          </span>
                         </button>
                       </div>
-                      {contentMode === 'gaming' && (
-                        <p className="mt-1 font-mono text-[10px] leading-relaxed text-muted">
-                          Dioptimalkan untuk live replay panjang: cepat dan otomatis memilih maks. 5 momen terbaik.
-                        </p>
-                      )}
                     </div>
-                    <div className="mb-2 flex flex-wrap items-center gap-1.5 px-1">
-                      <span className="inline-flex items-center rounded-md border border-line bg-void/60 px-2.5 py-1 font-mono text-[11px] text-muted">
-                        Durasi klip: Otomatis sesuai konteks pembicaraan &amp; momen
-                      </span>
+
+                    <div className="flex items-center gap-2 rounded-xl border border-line/80 bg-void/45 px-3 py-2 text-xs text-muted">
+                      <Clock3 className="h-3.5 w-3.5 shrink-0 text-accent" aria-hidden="true" />
+                      <span>Durasi klip: Otomatis sesuai konteks pembicaraan &amp; momen</span>
                     </div>
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                      <div className="relative flex-1">
-                        <label htmlFor="yt-url" className="sr-only">
-                          Tautan video YouTube
-                        </label>
-                        <input
-                          id="yt-url"
-                          type="url"
-                          value={url}
-                          onChange={(e) => {
-                            setUrl(e.target.value)
-                            if (fieldError) setFieldError(null)
-                          }}
-                          placeholder="https://www.youtube.com/watch?v=..."
-                          autoComplete="off"
-                          spellCheck="false"
-                          disabled={creating}
-                          className="h-11 w-full rounded-lg bg-void/60 px-4 font-mono text-sm text-ink placeholder:text-faint focus:outline-none focus:ring-1 focus:ring-accent"
-                        />
+
+                    <div>
+                      <label htmlFor="yt-url" className="mb-2 block font-mono text-[11px] uppercase tracking-[0.14em] text-faint">
+                        2. Tempel Link YouTube
+                      </label>
+                      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+                        <div className="relative flex-1">
+                          <input
+                            id="yt-url"
+                            type="url"
+                            value={url}
+                            onChange={(e) => {
+                              setUrl(e.target.value)
+                              if (fieldError) setFieldError(null)
+                            }}
+                            placeholder="https://www.youtube.com/watch?v=..."
+                            autoComplete="off"
+                            spellCheck="false"
+                            disabled={creating}
+                            className="h-11 w-full rounded-xl border border-line bg-void/70 px-4 font-mono text-sm text-ink placeholder:text-faint focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+                          />
+                        </div>
+                        <button type="submit" disabled={creating} className={`${BTN_PRIMARY} w-full shrink-0 sm:w-auto`}>
+                          {creating ? (
+                            <>
+                              <span
+                                className="mr-2 h-3.5 w-3.5 animate-spin rounded-full border-2 border-void/40 border-t-void motion-reduce:animate-none"
+                                aria-hidden="true"
+                              />
+                              Memproses…
+                            </>
+                          ) : (
+                            'Analisis video'
+                          )}
+                        </button>
                       </div>
-                      <button type="submit" disabled={creating} className={BTN_PRIMARY}>
-                        {creating ? (
-                          <>
-                            <span
-                              className="mr-2 h-3.5 w-3.5 animate-spin rounded-full border-2 border-void/40 border-t-void motion-reduce:animate-none"
-                              aria-hidden="true"
-                            />
-                            Memproses…
-                          </>
-                        ) : (
-                          'Analisis video'
-                        )}
-                      </button>
                     </div>
                   </div>
                   {fieldError && (
@@ -1075,6 +1120,12 @@ export default function App() {
       <footer className="mx-auto w-full max-w-5xl px-5 py-8 sm:px-8">
         <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-faint">X7 Clipper · Pemrosesan lokal</p>
       </footer>
-    </div>
+    </>
+  )
+
+  return editingClip ? (
+    <div className="relative flex min-h-screen flex-col">{content}</div>
+  ) : (
+    <DarkGradientBg>{content}</DarkGradientBg>
   )
 }

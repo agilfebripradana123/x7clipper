@@ -735,3 +735,17 @@ Dokumentasi jejak eksekusi setiap fase sesuai spesifikasi `PRD.md` dan panduan `
 - `worker/src/ninerouter.js`: prompt Regular & Gaming kini meminta gaya admin clipper TikTok/Reels Indonesia asli, bahasa tongkrongan, panggilan YouTuber yang natural, variasi angle, 5–11 kata di luar hashtag, 2–3 hashtag spesifik, serta melarang gaya berita formal dan template spam.
 - Sanitizer lowercase tanpa emoji/emoticon tetap diterapkan sebelum caption disimpan.
 - Hasil uji: worker 129/129 PASS, backend 58/58 PASS (296 assertions), frontend build PASS.
+
+## [2026-12-02] Samakan Kuantitas Rekomendasi Klip Gaming dengan Mode Regular (Hapus Cap 5 Klip)
+- **Worker (`worker/src/gamingSignals.js`, `ninerouter.js`, `consumer.js`):**
+  - Menghapus `MAX_GAMING_CLIPS = 5` dan `MAX_GAMING_CANDIDATES = 7`.
+  - Tambah `getMaxGamingCandidates(durationSec)` (`<= 30m`: 12, `30-90m`: 18, `> 90m`: 25, atau env `GAMING_MAX_CANDIDATES`) serta sebaran 6 blok sampel audio (600s) untuk VOD > 45 menit.
+  - `selectGamingMoments()` menghapus batas 5 klip dari prompt dan memproses per batch (8 kandidat/batch) jika kandidat > 10.
+  - `consumer.js` menerapkan `deduplicateClips()` pada hasil gaming tanpa memotong ke 5 klip.
+- **Frontend (`frontend/src/App.jsx`):**
+  - Mengganti keterangan Mode Gaming agar mencerminkan jumlah rekomendasi fleksibel (tanpa menyebut maks. 5 klip).
+- **Hasil uji:**
+  - `npm test` (`worker/`): **PASS 130/130**.
+  - `php artisan test` (`backend/`): **PASS 58/58** (296 assertions).
+  - `npm run build` (`frontend/`): **PASS**.
+- **Status:** Selesai.

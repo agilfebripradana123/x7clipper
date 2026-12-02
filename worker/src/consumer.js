@@ -14,7 +14,7 @@ import { getVideoMetadata, downloadTranscript } from './youtube.js';
 import { parseTranscript } from './transcript.js';
 import { chunkSegments } from './chunker.js';
 import { selectClipsFromChunk, selectGamingMoments } from './ninerouter.js';
-import { extractHeatmapPeaks, extractAudioPeaks, extractTranscriptPeaks, buildGamingCandidateWindows, MAX_GAMING_CLIPS } from './gamingSignals.js';
+import { extractHeatmapPeaks, extractAudioPeaks, extractTranscriptPeaks, buildGamingCandidateWindows } from './gamingSignals.js';
 import { refineClipBoundaries, expandClipToMinDuration, expandTimestampRange } from './boundaryRefiner.js';
 import { validateClips, deduplicateClips, getDurationPreset } from './validator.js';
 import { detectJumpCuts } from './subtitleShift.js';
@@ -127,7 +127,7 @@ export async function analyzeProject(job, { db, getMetadata, getTranscript, sele
       }
       const candidates = buildGamingCandidateWindows(peaks, segments, { durationSec });
       const result = await selectGaming(candidates, { durationPreset });
-      const clips = (result?.clips || [])
+      const rawGamingClips = (result?.clips || [])
         .map((clip) => {
           let { start_sec, end_sec } = clip;
           if (segments.length > 0 && Number.isFinite(Number(start_sec)) && Number.isFinite(Number(end_sec))) {
@@ -162,9 +162,8 @@ export async function analyzeProject(job, { db, getMetadata, getTranscript, sele
             subtitle_json: [],
           };
         })
-        .filter(Boolean)
-        .sort((a, b) => (b.viral_score ?? 0) - (a.viral_score ?? 0))
-        .slice(0, MAX_GAMING_CLIPS);
+        .filter(Boolean);
+      const clips = deduplicateClips(rawGamingClips);
       await db.saveClipsAndReady(project.id, clips);
       return { clips: clips.length, candidates: candidates.length };
     }
