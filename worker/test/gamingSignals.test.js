@@ -72,7 +72,7 @@ test('parseAstatsPeaks mendeteksi lonjakan dB dari log FFmpeg dan dedup < 20s', 
   assert.equal(peaks[0].source, 'audio_peak');
 });
 
-test('buildGamingCandidateWindows jendela [-75s, +60s], clamp durationSec, [PAUSE Xs], dan merge overlap', () => {
+test('buildGamingCandidateWindows jendela [-120s, +150s], clamp durationSec, [PAUSE Xs], dan merge overlap', () => {
   const peaks = [
     { peak_sec: 100, score: 0.9, source: 'heatmap' },
     { peak_sec: 140, score: 0.7, source: 'heatmap' },
@@ -84,14 +84,14 @@ test('buildGamingCandidateWindows jendela [-75s, +60s], clamp durationSec, [PAUS
   ];
   const withSub = buildGamingCandidateWindows(peaks, segments, { durationSec: 180 });
   assert.equal(withSub.length, 1);
-  assert.equal(withSub[0].start_sec, 25);
+  assert.equal(withSub[0].start_sec, 0);
   assert.equal(withSub[0].end_sec, 180);
-  assert.equal(withSub[0].transcript.length, 2);
+  assert.equal(withSub[0].transcript.length, 3);
   assert.match(withSub[0].formattedTranscript, /\[S2\|30\] setup \[PAUSE 1\.0s\] \[S3\|37\] reaksi/);
 
   const withoutSub = buildGamingCandidateWindows([{ peak_sec: 50, score: 0.9, source: 'heatmap' }], []);
   assert.equal(withoutSub[0].start_sec, 0);
-  assert.equal(withoutSub[0].end_sec, 110);
+  assert.equal(withoutSub[0].end_sec, 200);
   assert.equal(withoutSub[0].transcript.length, 0);
   assert.equal(withoutSub[0].formattedTranscript, '');
 });

@@ -1,7 +1,17 @@
 import { z } from 'zod';
-import { refineClipBoundaries } from './boundaryRefiner.js';
+import { refineClipBoundaries, expandClipToMinDuration } from './boundaryRefiner.js';
 
 export { refineClipBoundaries };
+
+export const DURATION_PRESETS = {
+  short: { minSec: 25, maxSec: 65, label: '25–65 detik' },
+  medium: { minSec: 60, maxSec: 135, label: '60–135 detik (1–2 menit)' },
+  long: { minSec: 120, maxSec: 260, label: '120–260 detik (2–4 menit)' },
+};
+
+export function getDurationPreset(preset) {
+  return DURATION_PRESETS[preset] || DURATION_PRESETS.medium;
+}
 
 const autoEditSchema = z.object({
   hook_banner_text: z.string().max(100).optional(),
@@ -21,7 +31,7 @@ const clipSchema = z.object({
 });
 
 /** Validasi respons AI, jalankan boundary refiner, resolve Segment-ID, lalu tambah safety padding. */
-export function validateClips(rawClips, segmentMap, videoDuration) {
+export function validateClips(rawClips, segmentMap, videoDuration, { minSec = 3 } = {}) {
   if (!Array.isArray(rawClips)) return [];
 
   // Urutkan daftar segmen untuk boundary refiner
@@ -46,7 +56,10 @@ export function validateClips(rawClips, segmentMap, videoDuration) {
       const origStartIdx = idToIndex.get(clip.start_segment_id);
       const origEndIdx = idToIndex.get(clip.end_segment_id);
 
-      const refined = refineClipBoundaries(allSegments, origStartIdx, origEndIdx);
+      let refined = refineClipBoundaries(allSegments, origStartIdx, origEndIdx);
+      if (minSec > 3) {
+        refined = expandClipToMinDuration(allSegments, refined.startIdx, refined.endIdx, minSec, videoDuration);
+      }
       startSegment = allSegments[refined.startIdx];
       endSegment = allSegments[refined.endIdx];
       clip.start_segment_id = startSegment.id;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { refineClipBoundaries } from '../src/boundaryRefiner.js';
+import { refineClipBoundaries, expandClipToMinDuration, expandTimestampRange } from '../src/boundaryRefiner.js';
 
 test('refineClipBoundaries mundurkan awal jika diawali kata sambung gantung (tapi)', () => {
   const cues = [
@@ -52,4 +52,21 @@ test('refineClipBoundaries majukan akhir jika cue tidak ada tanda baca akhir dan
   // S1 tidak ada titik dan jarak ke S2 hanya 0.1s
   const refined = refineClipBoundaries(cues, 0, 0);
   assert.equal(refined.endIdx, 1);
+});
+
+test('expandClipToMinDuration memperpanjang klip ke preset durasi', () => {
+  const cues = Array.from({ length: 20 }, (_, i) => ({ start: i * 10, end: i * 10 + 9.8, text: `Kalimat ${i + 1}.` }));
+  const med = expandClipToMinDuration(cues, 5, 8, 60, 200);
+  assert.ok(cues[med.endIdx].end - cues[med.startIdx].start >= 60);
+  const lng = expandClipToMinDuration(cues, 5, 8, 120, 200);
+  assert.ok(cues[lng.endIdx].end - cues[lng.startIdx].start >= 120);
+});
+
+test('expandTimestampRange memperluas simetris dan clamp', () => {
+  const res = expandTimestampRange(40, 70, 60, 200);
+  assert.equal(res.startSec, 25);
+  assert.equal(res.endSec, 85);
+  const clamped = expandTimestampRange(5, 25, 60, 100);
+  assert.equal(clamped.startSec, 0);
+  assert.equal(clamped.endSec, 60);
 });

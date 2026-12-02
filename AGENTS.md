@@ -217,6 +217,7 @@ web-clipper/
 - `2026-12-01`: Fix 422 `PATCH /api/clips/{id}/config` gaming split: backend normalisasi default/clamp `edit_config.gaming` sebelum validasi (termasuk string numerik, facecam bounds, gameplay focus, divider), frontend inisialisasi + sanitasi `gaming` sebelum auto-save, dan log detail field pertama untuk response 422.
 - `2026-12-01`: Audit end-to-end `gaming_split`: `Editor.jsx` pakai `<video>` `z-0 opacity-0` di bawah `<canvas>` `z-10` dengan `drawGamingSplit()` + mini-preview 16:9 drag/resize; `renderer.js` fix label `[outv]` & `-map [outv]` pada multi-cut + `normalizeGamingConfig()`; `consumer.js` merge `agentConfig` ke `currentConfig` agar `gaming` user tidak tertimpa.
 - `2026-12-01`: Optimasi Gaming VOD panjang: `MAX_GAMING_CLIPS = 5`, `MAX_GAMING_CANDIDATES = 7`, dynamic dedup gap 60s (`durationSec > 1800`), fast-path 3 tingkat (`extractHeatmapPeaks` -> `extractTranscriptPeaks` -> `extractAudioPeaks` 4 blok 600s untuk VOD > 45 menit dengan `-vn -ac 1 -ar 8000`), serta hard cap 5 klip di `consumer.js`.
+- `2026-12-02`: Target durasi klip `duration_preset` (`short: 25-65s`, `medium: 60-135s`, `long: 120-260s`): migrasi `projects.duration_preset`, selector 3 tombol di `App.jsx`, jendela kandidat gaming `[-120s, +150s]`, injeksi aturan durasi wajib di `ninerouter.js`, serta auto-expander (`expandClipToMinDuration` & `expandTimestampRange`) di `boundaryRefiner.js` + `validator.js` + `consumer.js`.
 - *(Agent: tambahkan catatan keputusan baru atau temuan bug penting di baris bawah ini)*
 
 ---

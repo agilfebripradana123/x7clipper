@@ -648,3 +648,20 @@ Dokumentasi jejak eksekusi setiap fase sesuai spesifikasi `PRD.md` dan panduan `
   - `php artisan test` (`backend/`): **PASS 54/54** (260 assertions).
   - `npm run build` (`frontend/`): **PASS**.
 - **Status:** Selesai.
+
+## [2026-12-02] Target Durasi Klip (`short | medium | long`), Window `[-120s, +150s]` & Auto-Expander
+- **Backend (`backend/`):**
+  - Migrasi `2026_12_02_000001_add_duration_preset_to_projects_table.php`: tambah kolom `projects.duration_preset` (`short|medium|long`, default `'medium'`).
+  - `StoreProjectRequest` & `ProjectController` (`store`, `upload`, `index`, `show`) menerima, menyimpan, mengembalikan, dan meneruskan `duration_preset` ke payload Redis `analyze_project`.
+- **Worker (`worker/`):**
+  - `gamingSignals.js`: `buildGamingCandidateWindows` diperlebar menjadi `[peak - 120s, peak + 150s]`.
+  - `ninerouter.js`: hapus bias durasi pendek 30s dan suntikkan aturan durasi wajib sesuai `duration_preset` pada `selectClipsFromChunk` dan `selectGamingMoments`.
+  - `boundaryRefiner.js` & `validator.js`: tambah `DURATION_PRESETS`, `getDurationPreset`, `expandClipToMinDuration`, dan `expandTimestampRange` agar klip di bawah `minSec` diperluas otomatis ke batas jeda kalimat.
+  - `consumer.js`: meneruskan `duration_preset` dan menjalankan auto-expander pada mode Regular maupun Gaming.
+- **Frontend (`frontend/`):**
+  - `api.js` & `App.jsx`: selector 3 tombol **Target Durasi Klip** (`Pendek 30-60 dtk`, `Sedang 1-2 mnt`, `Panjang 2-4 mnt`).
+- **Hasil uji:**
+  - `npm test` (`worker/`): **PASS 124/124**.
+  - `php artisan test` (`backend/`): **PASS 57/57** (271 assertions).
+  - `npm run build` (`frontend/`): **PASS**.
+- **Status:** Selesai.

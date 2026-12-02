@@ -112,3 +112,42 @@ export function refineClipBoundaries(cues, startIdx, endIdx) {
 
   return { startIdx: s, endIdx: e };
 }
+
+export function expandClipToMinDuration(cues, startIdx, endIdx, minSec, videoDuration = 0) {
+  if (!Array.isArray(cues) || !cues.length || minSec <= 0) return { startIdx, endIdx };
+  let s = Math.max(0, Math.min(startIdx, cues.length - 1));
+  let e = Math.max(s, Math.min(endIdx, cues.length - 1));
+  if (videoDuration > 0 && videoDuration < minSec) return { startIdx: s, endIdx: e };
+  const duration = () => cues[e].end - cues[s].start;
+  let missing = Math.max(0, minSec - duration());
+  const backTarget = missing * 0.45;
+  let gainedBack = 0;
+  while (s > 0 && gainedBack < backTarget) {
+    const gap = cues[s].start - cues[s - 1].end;
+    if (gap >= 0.45) break;
+    s--;
+    gainedBack = cues[e].end - cues[s].start - (cues[e].end - cues[startIdx].start);
+  }
+  while (e < cues.length - 1 && duration() < minSec) {
+    const gap = cues[e + 1].start - cues[e].end;
+    if (gap >= 0.45 || hasEndPunctuation(cues[e].text)) break;
+    e++;
+  }
+  while (s > 0 && duration() < minSec) s--;
+  while (e < cues.length - 1 && duration() < minSec) e++;
+  return { startIdx: s, endIdx: e };
+}
+
+export function expandTimestampRange(startSec, endSec, minSec, videoDuration = 0) {
+  let start = Math.max(0, Number(startSec));
+  let end = Math.max(start, Number(endSec));
+  if (videoDuration > 0 && videoDuration < minSec) return { startSec: start, endSec: Math.min(videoDuration, end) };
+  const missing = Math.max(0, minSec - (end - start));
+  start = Math.max(0, start - missing / 2);
+  end = Math.min(videoDuration > 0 ? videoDuration : Infinity, end + missing / 2);
+  if (end - start < minSec) {
+    end = Math.min(videoDuration > 0 ? videoDuration : Infinity, start + minSec);
+    start = Math.max(0, end - minSec);
+  }
+  return { startSec: start, endSec: end };
+}

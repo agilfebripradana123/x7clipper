@@ -27,6 +27,7 @@ class ProjectController extends Controller
                 'source_type' => $p->source_type,
                 'youtube_url' => $p->youtube_url,
                 'content_mode' => $p->content_mode,
+                'duration_preset' => $p->duration_preset,
                 'video_title' => $p->video_title,
                 'duration_sec' => $p->duration_sec,
                 'status' => $p->status,
@@ -51,6 +52,7 @@ class ProjectController extends Controller
         $project = Project::create([
             'youtube_url' => $request->validated('youtube_url'),
             'content_mode' => $request->validated('content_mode', 'regular'),
+            'duration_preset' => $request->validated('duration_preset', 'medium'),
             'status' => 'queued',
         ]);
 
@@ -59,6 +61,7 @@ class ProjectController extends Controller
                 'project_id' => $project->id,
                 'attempt' => 1,
                 'content_mode' => $project->content_mode,
+                'duration_preset' => $project->duration_preset,
             ]);
         } catch (Throwable $e) {
             $project->update([
@@ -74,6 +77,7 @@ class ProjectController extends Controller
                 'id' => $project->id,
                 'youtube_url' => $project->youtube_url,
                 'content_mode' => $project->content_mode,
+                'duration_preset' => $project->duration_preset,
                 'status' => $project->status,
                 'created_at' => $project->created_at?->toISOString(),
             ],
@@ -86,11 +90,13 @@ class ProjectController extends Controller
             'video' => ['required', 'file', 'mimes:mp4,mov,m4v', 'max:512000'], // maks 500MB
             'subtitle' => ['required', 'file', 'max:10240'], // maks 10MB (vtt/srt)
             'content_mode' => ['sometimes', 'string', Rule::in(['regular', 'gaming'])],
+            'duration_preset' => ['sometimes', Rule::in(['short', 'medium', 'long'])],
         ]);
 
         $project = Project::create([
             'source_type' => 'upload',
             'content_mode' => $request->input('content_mode', 'regular'),
+            'duration_preset' => $request->input('duration_preset', 'medium'),
             'video_title' => pathinfo($request->file('video')->getClientOriginalName(), PATHINFO_FILENAME),
             'status' => 'queued',
         ]);
@@ -124,6 +130,7 @@ class ProjectController extends Controller
                 'subtitle_path' => $subRelPath,
                 'attempt' => 1,
                 'content_mode' => $project->content_mode,
+                'duration_preset' => $project->duration_preset,
             ]);
         } catch (Throwable $e) {
             $project->update([
@@ -139,6 +146,7 @@ class ProjectController extends Controller
                 'id' => $project->id,
                 'source_type' => $project->source_type,
                 'content_mode' => $project->content_mode,
+                'duration_preset' => $project->duration_preset,
                 'video_title' => $project->video_title,
                 'status' => $project->status,
                 'created_at' => $project->created_at?->toISOString(),
@@ -158,6 +166,7 @@ class ProjectController extends Controller
                 'id' => $project->id,
                 'source_type' => $project->source_type,
                 'content_mode' => $project->content_mode,
+                'duration_preset' => $project->duration_preset,
                 'youtube_url' => $project->youtube_url,
                 'local_video_path' => $project->local_video_path,
                 'video_title' => $project->video_title,

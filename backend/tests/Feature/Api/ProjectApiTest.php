@@ -88,4 +88,45 @@ class ProjectApiTest extends TestCase
         $this->assertDatabaseCount('projects', 2);
         $this->assertCount(2, Redis::connection()->lrange('x7:jobs', 0, -1));
     }
+
+    public function test_duration_preset_defaults_to_medium_when_omitted(): void
+    {
+        $response = $this->postJson('/api/projects', [
+            'youtube_url' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+        ]);
+
+        $response->assertCreated()->assertJsonPath('data.duration_preset', 'medium');
+        $this->assertDatabaseHas('projects', [
+            'id' => $response->json('data.id'),
+            'duration_preset' => 'medium',
+        ]);
+        $this->assertSame('medium', json_decode(Redis::connection()->lrange('x7:jobs', 0, -1)[0], true)['duration_preset']);
+    }
+
+    public function test_duration_preset_long_is_saved_and_sent_to_job(): void
+    {
+        $response = $this->postJson('/api/projects', [
+            'youtube_url' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+            'duration_preset' => 'long',
+        ]);
+
+        $response->assertCreated()->assertJsonPath('data.duration_preset', 'long');
+        $this->assertDatabaseHas('projects', [
+            'id' => $response->json('data.id'),
+            'duration_preset' => 'long',
+        ]);
+        $this->assertSame('long', json_decode(Redis::connection()->lrange('x7:jobs', 0, -1)[0], true)['duration_preset']);
+    }
+
+    public function test_invalid_duration_preset_returns_422(): void
+    {
+        $response = $this->postJson('/api/projects', [
+            'youtube_url' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+            'duration_preset' => 'invalid',
+        ]);
+
+        $response->assertStatus(422);
+        $this->assertDatabaseCount('projects', 0);
+        $this->assertSame([], Redis::connection()->lrange('x7:jobs', 0, -1));
+    }
 }

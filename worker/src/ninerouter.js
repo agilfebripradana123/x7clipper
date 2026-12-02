@@ -2,7 +2,17 @@ export class NineRouterError extends Error {
   constructor(msg, status) { super(msg); this.name = 'NineRouterError'; this.status = status; }
 }
 
-const SYSTEM_PROMPT = `Kamu adalah AI analis konten video dan Auto-Editor profesional. Tugasmu mencari 1–4 momen cerita atau pembahasan paling menarik dari transkrip yang diberikan yang utuh dan tuntas sesuai konteks (berapapun durasinya, baik pendek puluhan detik maupun panjang beberapa menit; dilarang memotong pembicaraan di tengah konteks demi mengejar batas durasi), sekaligus menyusun editorial plan visualnya.
+function durationRuleForPreset(durationPreset = 'medium') {
+  if (durationPreset === 'short') {
+    return 'ATURAN DURASI WAJIB: WAJIB setiap klip berdurasi antara 25 hingga 65 detik; DILARANG mengembalikan klip di bawah 25 detik kecuali durasi total video lebih pendek.';
+  }
+  if (durationPreset === 'long') {
+    return 'ATURAN DURASI WAJIB: WAJIB setiap klip berdurasi antara 120 hingga 260 detik (2–4 menit penuh); DILARANG mengembalikan klip di bawah 120 detik kecuali durasi total video lebih pendek.';
+  }
+  return 'ATURAN DURASI WAJIB: WAJIB setiap klip berdurasi antara 60 hingga 135 detik (1–2 menit penuh); DILARANG mengembalikan klip di bawah 60 detik kecuali durasi total video lebih pendek.';
+}
+
+const SYSTEM_PROMPT = `Kamu adalah AI analis konten video dan Auto-Editor profesional. Tugasmu mencari 1–4 momen cerita atau pembahasan paling menarik dari transkrip yang diberikan yang utuh dan tuntas sesuai konteks (dilarang memotong pembicaraan di tengah konteks demi mengejar batas durasi), sekaligus menyusun editorial plan visualnya.
 
 ATURAN WAJIB:
 1. Output HANYA JSON valid. Tidak boleh ada teks lain di luar JSON.
@@ -83,6 +93,7 @@ export async function selectClipsFromChunk(formattedText, {
   model = process.env.NINEROUTER_MODEL,
   fetchFn = globalThis.fetch,
   maxRetries = 1,
+  durationPreset = 'medium',
 } = {}) {
   const url = `${baseUrl.replace(/\/$/, '')}/chat/completions`;
   const body = {
@@ -91,7 +102,7 @@ export async function selectClipsFromChunk(formattedText, {
     temperature: 0.2,
     response_format: { type: 'json_object' },
     messages: [
-      { role: 'system', content: SYSTEM_PROMPT },
+      { role: 'system', content: `${SYSTEM_PROMPT}\n\n${durationRuleForPreset(durationPreset)}` },
       { role: 'user', content: `Analisis transkrip berikut dan temukan momen terbaik:\n\n${formattedText}` },
     ],
   };
@@ -165,6 +176,7 @@ export async function selectGamingMoments(candidates, {
   model = process.env.NINEROUTER_MODEL,
   fetchFn = globalThis.fetch,
   maxRetries = 1,
+  durationPreset = 'medium',
 } = {}) {
   const url = `${baseUrl.replace(/\/$/, '')}/chat/completions`;
   const userContent = candidates.map((c, i) => `#${i + 1} peak=${c.peak_sec}s (${c.source}, score=${c.score}) window=${c.start_sec}..${c.end_sec}s\n${c.formattedTranscript || (c.transcript || []).map((s) => `[${s.start}-${s.end}] ${s.text}`).join(' ') || '(tanpa transkrip)'}`).join('\n\n');
@@ -174,7 +186,7 @@ export async function selectGamingMoments(candidates, {
     temperature: 0.2,
     response_format: { type: 'json_object' },
     messages: [
-      { role: 'system', content: SYSTEM_PROMPT_GAMING },
+      { role: 'system', content: `${SYSTEM_PROMPT_GAMING}\n\n${durationRuleForPreset(durationPreset)}` },
       { role: 'user', content: `Pilih momen gaming terbaik dari kandidat berikut:\n\n${userContent}` },
     ],
   };

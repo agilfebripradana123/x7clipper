@@ -15,8 +15,8 @@ import { parseTranscript } from './transcript.js';
 import { chunkSegments } from './chunker.js';
 import { selectClipsFromChunk, selectGamingMoments } from './ninerouter.js';
 import { extractHeatmapPeaks, extractAudioPeaks, extractTranscriptPeaks, buildGamingCandidateWindows, MAX_GAMING_CLIPS } from './gamingSignals.js';
-import { refineClipBoundaries } from './boundaryRefiner.js';
-import { validateClips, deduplicateClips } from './validator.js';
+import { refineClipBoundaries, expandClipToMinDuration, expandTimestampRange } from './boundaryRefiner.js';
+import { validateClips, deduplicateClips, getDurationPreset } from './validator.js';
 import { detectJumpCuts } from './subtitleShift.js';
 import { runAutoEditorAgent } from './agents/autoEditorAgent.js';
 
@@ -108,6 +108,8 @@ export async function analyzeProject(job, { db, getMetadata, getTranscript, sele
     if (segments.length > 0) await db.saveTranscript(project.id, segmentMap);
 
     await db.markAnalyzing(project.id);
+    const durationPreset = project.duration_preset || job.duration_preset || 'medium';
+    const preset = getDurationPreset(durationPreset);
     if (project.content_mode === 'gaming') {
       let peaks = extractHeatmapPeaks(meta?.heatmap || [], { durationSec });
       let transcriptPeaks = [];
@@ -123,7 +125,7 @@ export async function analyzeProject(job, { db, getMetadata, getTranscript, sele
         peaks = audioPeaks.length ? audioPeaks : transcriptPeaks;
       }
       const candidates = buildGamingCandidateWindows(peaks, segments, { durationSec });
-      const result = await selectGaming(candidates);
+      const result = await selectGaming(candidates, { durationPreset });
       const clips = (result?.clips || [])
         .map((clip) => {
           let { start_sec, end_sec } = clip;
@@ -131,11 +133,18 @@ export async function analyzeProject(job, { db, getMetadata, getTranscript, sele
             const findNearestIdx = (sec, key) => segments.reduce((best, s, idx) => (
               Math.abs(Number(s[key] ?? s[`${key}_sec`] ?? 0) - sec) < Math.abs(Number(segments[best][key] ?? segments[best][`${key}_sec`] ?? 0) - sec) ? idx : best
             ), 0);
-            const refined = refineClipBoundaries(segments, findNearestIdx(Number(start_sec), 'start'), findNearestIdx(Number(end_sec), 'end'));
+            let refined = refineClipBoundaries(segments, findNearestIdx(Number(start_sec), 'start'), findNearestIdx(Number(end_sec), 'end'));
+            if (preset.minSec > 3) {
+              refined = expandClipToMinDuration(segments, refined.startIdx, refined.endIdx, preset.minSec, durationSec);
+            }
             const rStart = Number(segments[refined.startIdx].start ?? segments[refined.startIdx].start_sec ?? start_sec);
             const rEnd = Number(segments[refined.endIdx].end ?? segments[refined.endIdx].end_sec ?? end_sec);
             start_sec = Math.max(0, rStart - 0.35);
             end_sec = durationSec > 0 ? Math.min(durationSec, rEnd + 0.5) : rEnd + 0.5;
+          } else if (Number.isFinite(Number(start_sec)) && Number.isFinite(Number(end_sec)) && preset.minSec > 3) {
+            const expanded = expandTimestampRange(start_sec, end_sec, preset.minSec, durationSec);
+            start_sec = expanded.startSec;
+            end_sec = expanded.endSec;
           }
           return { ...clip, start_sec, end_sec, hook_type: clip.moment_type, reason: clip.hook_text, subtitle_json: [] };
         })
@@ -152,7 +161,7 @@ export async function analyzeProject(job, { db, getMetadata, getTranscript, sele
     let lastChunkError;
     for (const chunk of chunks) {
       try {
-        const result = await selectClips(chunk.formattedText);
+        const result = await selectClips(chunk.formattedText, { durationPreset });
         if (Array.isArray(result?.clips)) rawClips.push(...result.clips);
       } catch (error) {
         failedChunks++;
@@ -165,7 +174,7 @@ export async function analyzeProject(job, { db, getMetadata, getTranscript, sele
       throw new Error(`Semua ${chunks.length} chunk gagal dianalisis: ${lastChunkError.message}`);
     }
 
-    const clips = deduplicateClips(validateClips(rawClips, segmentMap, durationSec));
+    const clips = deduplicateClips(validateClips(rawClips, segmentMap, durationSec, { minSec: preset.minSec }));
     await db.saveClipsAndReady(project.id, clips);
     return { clips: clips.length, chunks: chunks.length };
   } catch (error) {

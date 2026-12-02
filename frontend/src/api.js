@@ -24,18 +24,19 @@ async function request(path, options = {}) {
   return body
 }
 
-export async function createProject(youtubeUrl, contentMode = 'regular') {
+export async function createProject(youtubeUrl, contentMode = 'regular', durationPreset = 'medium') {
   const res = await request('/projects', {
     method: 'POST',
-    body: JSON.stringify({ youtube_url: youtubeUrl, content_mode: contentMode }),
+    body: JSON.stringify({ youtube_url: youtubeUrl, content_mode: contentMode, duration_preset: durationPreset }),
   })
   return res.data
 }
 
-export async function uploadProject({ videoFile, subtitleFile }) {
+export async function uploadProject({ videoFile, subtitleFile, durationPreset = 'medium' }) {
   const formData = new FormData()
   if (videoFile) formData.append('video', videoFile)
   if (subtitleFile) formData.append('subtitle', subtitleFile)
+  if (durationPreset) formData.append('duration_preset', durationPreset)
 
   const res = await fetch(BASE + '/projects/upload', {
     method: 'POST',
