@@ -266,6 +266,7 @@ export default function Editor({ clip, onBack }) {
 
   const [gaming, setGaming] = useState(() => gamingWithDefaults(clip.edit_config_json?.gaming))
   const [facecamAspectLock, setFacecamAspectLock] = useState('free')
+  const [showFacecamModal, setShowFacecamModal] = useState(false)
 
   const [hookBanner, setHookBanner] = useState(() => {
     const h = clip.edit_config_json?.hook_banner || {}

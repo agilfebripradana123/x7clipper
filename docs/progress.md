@@ -685,3 +685,8 @@ Dokumentasi jejak eksekusi setiap fase sesuai spesifikasi `PRD.md` dan panduan `
 ## [2026-12-02] Fix `facecamAspectLock` Undeclared State di `Editor.jsx`
 - Menambahkan deklarasi state `const [facecamAspectLock, setFacecamAspectLock] = useState('free')` di `frontend/src/components/Editor.jsx`.
 - Hasil uji: `npm run build` (`frontend/`) — **PASS**.
+
+## [2026-12-02] Fix `showFacecamModal` & Audit `no-undef` di `Editor.jsx` / `FacecamCropper.jsx`
+- Menambahkan deklarasi state `const [showFacecamModal, setShowFacecamModal] = useState(false)` di `frontend/src/components/Editor.jsx`.
+- Audit `eslint --rule "no-undef: error"` pada `Editor.jsx` dan `FacecamCropper.jsx`: **0 error**.
+- Hasil uji: `npm run build` (`frontend/`) — **PASS**.
