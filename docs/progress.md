@@ -608,3 +608,43 @@ Dokumentasi jejak eksekusi setiap fase sesuai spesifikasi `PRD.md` dan panduan `
 - Backend, worker renderer, frontend editor, dan test sekarang memakai `3:4` dengan dimensi output `1080x1440`.
 - Validasi API tidak lagi menerima `4:3`; pilihan editor dan crop FFmpeg memakai rasio portrait `3:4`.
 - Hasil uji: backend 54/54 PASS, worker 116/116 PASS, frontend build PASS.
+
+## [2026-12-01] Optimasi Pipeline Gaming Clipper untuk VOD Panjang (Maks. 5 Klip)
+- **Worker (`worker/`):**
+  - `worker/src/gamingSignals.js`:
+    - Tambah `MAX_GAMING_CLIPS = 5` (override via `GAMING_MAX_CLIPS`) dan `MAX_GAMING_CANDIDATES = 7`.
+    - Dynamic deduplication gap: `60s` untuk VOD `> 1800s` (30 menit), `20s` untuk video lebih pendek.
+    - Tambah `extractTranscriptPeaks()` (Tier 2): deteksi jendela 15s dengan kepadatan reaksi/kata hype gaming dari VTT tanpa unduh audio.
+    - Tambah `buildAudioSampleRanges()` & optimasi `extractAudioPeaks()` (Tier 3): `--concurrent-fragments 8`, ambil 4 blok 600s tersebar (`15%, 40%, 65%, 85%`) via `--download-sections` untuk VOD `> 2700s` (45 menit), serta FFmpeg `-vn -ac 1 -ar 8000`.
+  - `worker/src/ninerouter.js`: `selectGamingMoments()` mengirim 1 request tunggal dan meminta 1–5 momen terbaik.
+  - `worker/src/consumer.js`: fast-path 3 tingkat (Heatmap -> Transcript Burst `>= 3` -> Audio Sample) dan hard cap `.slice(0, MAX_GAMING_CLIPS)`.
+  - `worker/test/gamingSignals.test.js`: unit test maks 7 kandidat, gap 60s, `extractTranscriptPeaks`, `buildAudioSampleRanges`, dan hard cap 5 klip.
+- **Frontend (`frontend/src/App.jsx`):**
+  - Tambah keterangan ringkas pada mode `Gaming (Facecam + Momen)` bahwa mode ini dioptimalkan untuk live replay panjang (cepat, maks. 5 momen terbaik).
+- **Hasil uji:**
+  - `npm test` (worker) - **PASS 120/120**.
+  - `php artisan test` (backend) - **PASS 54/54** (260 assertions).
+  - `npm run build` (frontend) - **PASS**.
+- **Status:** Selesai.
+
+## [2026-12-01] Audit & Perbaikan Windows Path Resolution di Worker
+- **Root cause:** Penggunaan `new URL('../..', import.meta.url).pathname` di `worker/src/gamingSignals.js` menghasilkan `/D:/...` di Windows, sehingga `path.resolve(...)` menggandakan drive menjadi `D:\D:\...` (`ENOENT: mkdir`).
+- **Perbaikan:**
+  - `worker/src/gamingSignals.js` memakai `resolve(dirname(fileURLToPath(import.meta.url)), '../..')`; audit seluruh `worker/src/` memastikan tidak ada `.pathname` tersisa.
+  - `worker/src/env.js` menyediakan konstanta terpusat (`ROOT_DIR`, `STORAGE_ROOT`, `STORAGE_TMP`, `STORAGE_RAW_CLIPS`, `STORAGE_EXPORTS`, `STORAGE_FONTS`) dan `resolveStoragePath()` yang membersihkan leading slash `/D:/` sebelum `isAbsolute`/`resolve`.
+  - `worker/test/windowsPath.test.js`: unit test regresi memastikan bebas pola double-drive dan `mkdirSync(..., { recursive: true })` sukses.
+- **Hasil uji:** `npm test` (`worker/`) — **PASS 122/122**.
+- **Status:** Selesai.
+
+## [2026-12-02] Gaming Full Arc (`-75s/+60s`), Hashtag Spesifik & Fix Badge Dobel
+- **Worker (`worker/src/gamingSignals.js`, `ninerouter.js`, `consumer.js`):**
+  - `buildGamingCandidateWindows()` diperlebar ke `[peak - 75s, peak + 60s]` (di-clamp ke `[0, durationSec]`), menggabungkan window yang tumpang tindih, dan menyertakan penanda jeda `[PAUSE Xs]` pada `formattedTranscript`.
+  - `SYSTEM_PROMPT_GAMING` diubah ke alur **Full Arc** (Setup 20–60s -> Klimaks -> Reaksi/Penutup 15–45s, ideal 60–150s) dan mewajibkan 3 hashtag spesifik (dilarang `#gaming #clips #fyp` generik berulang).
+  - `consumer.js` meneruskan `{ durationSec }` ke `buildGamingCandidateWindows` dan menjalankan `refineClipBoundaries()` pada klip gaming bila transkrip tersedia.
+- **Frontend (`frontend/src/components/ClipList.jsx`):**
+  - Menghilangkan duplikasi badge ketika `hook_type` sama dengan `moment_type`.
+- **Hasil uji:**
+  - `npm test` (`worker/`): **PASS 122/122**.
+  - `php artisan test` (`backend/`): **PASS 54/54** (260 assertions).
+  - `npm run build` (`frontend/`): **PASS**.
+- **Status:** Selesai.

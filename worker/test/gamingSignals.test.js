@@ -1,7 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { extractHeatmapPeaks, parseAstatsPeaks, buildGamingCandidateWindows } from '../src/gamingSignals.js';
+import {
+  extractHeatmapPeaks,
+  extractTranscriptPeaks,
+  buildAudioSampleRanges,
+  mergePeaks,
+  parseAstatsPeaks,
+  buildGamingCandidateWindows,
+  MAX_GAMING_CANDIDATES,
+  MAX_GAMING_CLIPS,
+} from '../src/gamingSignals.js';
 import { selectGamingMoments } from '../src/ninerouter.js';
+import { analyzeProject } from '../src/consumer.js';
 
 test('extractHeatmapPeaks menggabungkan puncak berjarak < 20s dan filter >= 0.65', () => {
   const heatmap = [
@@ -17,6 +27,33 @@ test('extractHeatmapPeaks menggabungkan puncak berjarak < 20s dan filter >= 0.65
   assert.equal(peaks[1].peak_sec, 40);
   assert.equal(peaks[1].score, 0.88);
   assert.equal(peaks[0].source, 'heatmap');
+});
+
+test('mergePeaks membatasi 7 kandidat dan memakai gap 60s untuk VOD panjang', () => {
+  const peaks = Array.from({ length: 10 }, (_, i) => ({ peak_sec: i * 70, score: i }));
+  assert.equal(MAX_GAMING_CANDIDATES, 7);
+  assert.equal(mergePeaks(peaks, { durationSec: 2000 }).length, 7);
+  assert.equal(mergePeaks([{ peak_sec: 100, score: 1 }, { peak_sec: 150, score: 2 }], { durationSec: 2000 }).length, 1);
+});
+
+test('extractTranscriptPeaks deteksi burst reaksi tanpa audio', () => {
+  const peaks = extractTranscriptPeaks([
+    { start: 30, end: 32, text: 'GILA OMG!!!' },
+    { start: 34, end: 36, text: 'CLUTCH BRO' },
+  ], 100);
+  assert.equal(peaks[0].source, 'transcript_burst');
+  assert.equal(peaks[0].peak_sec, 37.5);
+});
+
+test('buildAudioSampleRanges membuat 4 blok 600s tersebar', () => {
+  const ranges = buildAudioSampleRanges(3600);
+  assert.equal(ranges.length, 4);
+  assert.deepEqual(ranges.map((r) => r.endSec - r.startSec), [600, 600, 600, 540]);
+  assert.deepEqual(ranges.map((r) => r.startSec), [540, 1440, 2340, 3060]);
+});
+
+test('MAX_GAMING_CLIPS membatasi hasil gaming', () => {
+  assert.equal(MAX_GAMING_CLIPS, 5);
 });
 
 test('parseAstatsPeaks mendeteksi lonjakan dB dari log FFmpeg dan dedup < 20s', () => {
@@ -35,20 +72,28 @@ test('parseAstatsPeaks mendeteksi lonjakan dB dari log FFmpeg dan dedup < 20s', 
   assert.equal(peaks[0].source, 'audio_peak');
 });
 
-test('buildGamingCandidateWindows bekerja dengan transkrip ada maupun kosong []', () => {
-  const peaks = [{ peak_sec: 50, score: 0.9, source: 'heatmap' }];
-  const segments = [
-    { start: 10, end: 15, text: 'jauh' },
-    { start: 30, end: 36, text: 'setup' },
-    { start: 60, end: 64, text: 'reaksi' },
+test('buildGamingCandidateWindows jendela [-75s, +60s], clamp durationSec, [PAUSE Xs], dan merge overlap', () => {
+  const peaks = [
+    { peak_sec: 100, score: 0.9, source: 'heatmap' },
+    { peak_sec: 140, score: 0.7, source: 'heatmap' },
   ];
-  const withSub = buildGamingCandidateWindows(peaks, segments);
+  const segments = [
+    { id: 'S1', start: 10, end: 15, text: 'jauh' },
+    { id: 'S2', start: 30, end: 36, text: 'setup' },
+    { id: 'S3', start: 37, end: 40, text: 'reaksi' },
+  ];
+  const withSub = buildGamingCandidateWindows(peaks, segments, { durationSec: 180 });
+  assert.equal(withSub.length, 1);
   assert.equal(withSub[0].start_sec, 25);
-  assert.equal(withSub[0].end_sec, 65);
+  assert.equal(withSub[0].end_sec, 180);
   assert.equal(withSub[0].transcript.length, 2);
+  assert.match(withSub[0].formattedTranscript, /\[S2\|30\] setup \[PAUSE 1\.0s\] \[S3\|37\] reaksi/);
 
-  const withoutSub = buildGamingCandidateWindows(peaks, []);
+  const withoutSub = buildGamingCandidateWindows([{ peak_sec: 50, score: 0.9, source: 'heatmap' }], []);
+  assert.equal(withoutSub[0].start_sec, 0);
+  assert.equal(withoutSub[0].end_sec, 110);
   assert.equal(withoutSub[0].transcript.length, 0);
+  assert.equal(withoutSub[0].formattedTranscript, '');
 });
 
 test('selectGamingMoments kirim payload dan parse output JSON', async () => {

@@ -14,7 +14,8 @@ import { getVideoMetadata, downloadTranscript } from './youtube.js';
 import { parseTranscript } from './transcript.js';
 import { chunkSegments } from './chunker.js';
 import { selectClipsFromChunk, selectGamingMoments } from './ninerouter.js';
-import { extractHeatmapPeaks, extractAudioPeaks, buildGamingCandidateWindows } from './gamingSignals.js';
+import { extractHeatmapPeaks, extractAudioPeaks, extractTranscriptPeaks, buildGamingCandidateWindows, MAX_GAMING_CLIPS } from './gamingSignals.js';
+import { refineClipBoundaries } from './boundaryRefiner.js';
 import { validateClips, deduplicateClips } from './validator.js';
 import { detectJumpCuts } from './subtitleShift.js';
 import { runAutoEditorAgent } from './agents/autoEditorAgent.js';
@@ -108,11 +109,38 @@ export async function analyzeProject(job, { db, getMetadata, getTranscript, sele
 
     await db.markAnalyzing(project.id);
     if (project.content_mode === 'gaming') {
-      let peaks = extractHeatmapPeaks(meta?.heatmap || []);
-      if (!peaks.length) peaks = await extractAudioPeaks(project.source_type === 'upload' ? resolve(projectRoot, job.video_path || project.local_video_path) : project.youtube_url, { projectId: project.id });
-      const candidates = buildGamingCandidateWindows(peaks, segments);
+      let peaks = extractHeatmapPeaks(meta?.heatmap || [], { durationSec });
+      let transcriptPeaks = [];
+      if (!peaks.length && segments.length > 0) {
+        transcriptPeaks = extractTranscriptPeaks(segments, durationSec);
+        if (transcriptPeaks.length >= 3) peaks = transcriptPeaks;
+      }
+      if (peaks.length < 3) {
+        const audioPeaks = await extractAudioPeaks(
+          project.source_type === 'upload' ? resolve(projectRoot, job.video_path || project.local_video_path) : project.youtube_url,
+          { projectId: project.id, durationSec },
+        );
+        peaks = audioPeaks.length ? audioPeaks : transcriptPeaks;
+      }
+      const candidates = buildGamingCandidateWindows(peaks, segments, { durationSec });
       const result = await selectGaming(candidates);
-      const clips = (result?.clips || []).map((clip) => ({ ...clip, hook_type: clip.moment_type, reason: clip.hook_text, subtitle_json: [] }));
+      const clips = (result?.clips || [])
+        .map((clip) => {
+          let { start_sec, end_sec } = clip;
+          if (segments.length > 0 && Number.isFinite(Number(start_sec)) && Number.isFinite(Number(end_sec))) {
+            const findNearestIdx = (sec, key) => segments.reduce((best, s, idx) => (
+              Math.abs(Number(s[key] ?? s[`${key}_sec`] ?? 0) - sec) < Math.abs(Number(segments[best][key] ?? segments[best][`${key}_sec`] ?? 0) - sec) ? idx : best
+            ), 0);
+            const refined = refineClipBoundaries(segments, findNearestIdx(Number(start_sec), 'start'), findNearestIdx(Number(end_sec), 'end'));
+            const rStart = Number(segments[refined.startIdx].start ?? segments[refined.startIdx].start_sec ?? start_sec);
+            const rEnd = Number(segments[refined.endIdx].end ?? segments[refined.endIdx].end_sec ?? end_sec);
+            start_sec = Math.max(0, rStart - 0.35);
+            end_sec = durationSec > 0 ? Math.min(durationSec, rEnd + 0.5) : rEnd + 0.5;
+          }
+          return { ...clip, start_sec, end_sec, hook_type: clip.moment_type, reason: clip.hook_text, subtitle_json: [] };
+        })
+        .sort((a, b) => (b.viral_score ?? 0) - (a.viral_score ?? 0))
+        .slice(0, MAX_GAMING_CLIPS);
       await db.saveClipsAndReady(project.id, clips);
       return { clips: clips.length, candidates: candidates.length };
     }

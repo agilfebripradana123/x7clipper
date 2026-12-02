@@ -540,6 +540,11 @@ export default function App() {
                           Gaming (Facecam + Momen)
                         </button>
                       </div>
+                      {contentMode === 'gaming' && (
+                        <p className="mt-1 font-mono text-[10px] leading-relaxed text-muted">
+                          Dioptimalkan untuk live replay panjang: cepat dan otomatis memilih maks. 5 momen terbaik.
+                        </p>
+                      )}
                     </div>
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                       <div className="relative flex-1">

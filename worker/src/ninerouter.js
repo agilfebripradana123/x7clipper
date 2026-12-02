@@ -134,14 +134,15 @@ export async function selectClipsFromChunk(formattedText, {
   throw lastError;
 }
 
-const SYSTEM_PROMPT_GAMING = `Kamu adalah AI Gaming Clipper & Editor viral. Tugasmu memilih momen gaming terbaik dari kandidat sinyal puncak (heatmap/audio peak) dan transkrip (jika ada).
+const SYSTEM_PROMPT_GAMING = `Kamu adalah AI Gaming Clipper & Editor viral. Tugasmu memilih minimal 1 dan maksimal 5 momen gaming terbaik (<= 5 klip) dari kandidat sinyal puncak (heatmap/audio peak/transcript burst) dengan prioritas momen paling viral/seru.
 
 ATURAN WAJIB:
-1. Output HANYA JSON valid.
-2. Struktur naratif setiap klip: Setup (pre-roll 8-15 detik sebelum klimaks) -> Klimaks -> Reaksi (post-roll 4-8 detik).
-3. Jika transkrip kosong, pilih murni berdasarkan timestamp kandidat sinyal (start_sec..end_sec).
-4. moment_type WAJIB salah satu: CLUTCH | RAGE | FUNNY | JUMPSCARE | EPIC.
-5. suggested_caption: gaya Gen Z Indonesia, santai/punchy, diakhiri TEPAT 3 hashtag gaming.
+1. Output HANYA JSON valid. Pilih maksimal 5 klip paling viral/seru.
+2. Tangkap satu alur momen utuh (Full Arc): Setup Lengkap (20-60 detik sebelum klimaks), Klimaks & Eskalasi utuh, dan Reaksi & Penutup Tuntas (15-45 detik sesudah klimaks).
+3. Durasi ideal: 60-150 detik (1-2,5 menit) untuk momen berbasis cerita/komedi/interaksi chat, dan lebih pendek hanya jika aksi tunggal tanpa dialog panjang. Dilarang memotong di tengah kalimat.
+4. Jika transkrip kosong, pilih murni berdasarkan timestamp kandidat sinyal (start_sec..end_sec).
+5. moment_type WAJIB salah satu: CLUTCH | RAGE | FUNNY | JUMPSCARE | EPIC.
+6. suggested_caption: gaya Gen Z Indonesia, santai/punchy, diakhiri TEPAT 3 hashtag spesifik yang relevan dengan game, karakter, atau konteks adegan. DILARANG mengulang template generik #gaming #clips #fyp di setiap klip.
 
 FORMAT OUTPUT:
 {
@@ -151,9 +152,9 @@ FORMAT OUTPUT:
       "title": "Judul hook singkat max 60 karakter",
       "hook_text": "HOOK SINGKAT KAPITAL",
       "viral_score": 1-100,
-      "suggested_caption": "Caption Gen Z + #gaming #clips #fyp",
+      "suggested_caption": "Caption Gen Z + 3 hashtag spesifik konteks",
       "start_sec": 0,
-      "end_sec": 30
+      "end_sec": 75
     }
   ]
 }`;
@@ -166,7 +167,7 @@ export async function selectGamingMoments(candidates, {
   maxRetries = 1,
 } = {}) {
   const url = `${baseUrl.replace(/\/$/, '')}/chat/completions`;
-  const userContent = candidates.map((c, i) => `#${i + 1} peak=${c.peak_sec}s (${c.source}, score=${c.score}) window=${c.start_sec}..${c.end_sec}s\n${(c.transcript || []).map((s) => `[${s.start}-${s.end}] ${s.text}`).join(' ') || '(tanpa transkrip)'}`).join('\n\n');
+  const userContent = candidates.map((c, i) => `#${i + 1} peak=${c.peak_sec}s (${c.source}, score=${c.score}) window=${c.start_sec}..${c.end_sec}s\n${c.formattedTranscript || (c.transcript || []).map((s) => `[${s.start}-${s.end}] ${s.text}`).join(' ') || '(tanpa transkrip)'}`).join('\n\n');
   const body = {
     model,
     stream: false,

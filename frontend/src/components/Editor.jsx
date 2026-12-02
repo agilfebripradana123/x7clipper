@@ -1067,8 +1067,9 @@ export default function Editor({ clip, onBack }) {
         { signal: controller.signal },
       )
       setSaveState('saved')
+      return true
     } catch (err) {
-      if (err?.name === 'AbortError') return
+      if (err?.name === 'AbortError') return false
       const status = err?.status ? `${err.status}` : ''
       if (err?.status === 422 && err?.body?.errors) {
         console.warn('[save] 422', err.body.errors)
@@ -1079,6 +1080,7 @@ export default function Editor({ clip, onBack }) {
       const msg = firstValidationErr || err?.message || 'Gagal menyimpan'
       setSaveError(status ? `${status}: ${msg}` : msg)
       setSaveState('error')
+      return false
     }
   }
 
@@ -1088,7 +1090,11 @@ export default function Editor({ clip, onBack }) {
     setRenderError(null)
     try {
       if (saveState !== 'saved') {
-        await handleSave()
+        const ok = await handleSave()
+        if (!ok) {
+          setRenderError('Gagal menyimpan perubahan sebelum render.')
+          return
+        }
       }
       const res = await renderClip(clip.id)
       setRenderJob(res?.data)

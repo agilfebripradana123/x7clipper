@@ -90,7 +90,7 @@ export function buildFilters({
   const isBlur = layoutMode === 'blur' || layoutMode === 'blur_bg';
 
   let chain;
-  if (layoutMode === 'gaming_split' && gaming?.facecam_box) {
+  if (layoutMode === 'gaming_split') {
     const safeGaming = normalizeGamingConfig(gaming);
     const ratio = safeGaming.split_ratio;
     const isHorizontal = safeGaming.facecam_position === 'left' || safeGaming.facecam_position === 'right';

@@ -67,6 +67,7 @@ function ClipCard({ clip, error, busy, onPrepare, onOpenEditor }) {
   const hookLabel = HOOK[clip.hook_type] || clip.hook_type
   const momentType = typeof clip.moment_type === 'string' ? clip.moment_type.toUpperCase() : null
   const momentClass = momentType ? MOMENT[momentType] : null
+  const showHookBadge = Boolean(hookLabel) && (!momentType || String(clip.hook_type || '').toUpperCase() !== momentType)
   const message = error || (status === 'failed' ? clip.prepare_error : null)
 
   return (
@@ -80,9 +81,11 @@ function ClipCard({ clip, error, busy, onPrepare, onOpenEditor }) {
             <span className="text-[9px] uppercase tracking-[0.1em] opacity-70">skor</span>
             <span className="text-xs">{clip.viral_score}</span>
           </span>
-          <span className="rounded-full border border-line bg-panel-2 px-2 py-0.5 text-[10px] uppercase tracking-[0.1em] text-muted">
-            {hookLabel}
-          </span>
+          {showHookBadge && (
+            <span className="rounded-full border border-line bg-panel-2 px-2 py-0.5 text-[10px] uppercase tracking-[0.1em] text-muted">
+              {hookLabel}
+            </span>
+          )}
           {momentType && momentClass && (
             <span
               className={`rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase tracking-[0.1em] ${momentClass}`}

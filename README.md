@@ -19,7 +19,7 @@ Ubah video YouTube atau berkas video panjang menjadi klip video pendek (TikTok, 
 - **Segment-ID Anchoring:** LLM hanya boleh merujuk ID segmen kalimat yang terverifikasi (`[S12|83] ...`), bukan mengarang detik mentah.
 - **Sliding Window Chunking:** Video < 20 menit dianalisis 1 request; video ≥ 20 menit dipecah per 15 menit dengan overlap 2 menit dan deduplikasi cerdas (overlap > 50% memprioritaskan `viral_score` tertinggi).
 - **Safety Padding:** Otomatis menambahkan buffer `-0.35s` di awal dan `+0.50s` di akhir klip agar kalimat pembicara tidak terpotong.
-- **Gaming Multi-Signal Discovery (`gaming` mode):** Menggabungkan YouTube Heatmap & Audio Energy/Scream Peak Scanner (`astats` Z-score) untuk menemukan momen `CLUTCH`, `RAGE`, `FUNNY`, `JUMPSCARE`, `EPIC` beserta layout `gaming_split` (`vstack` Facecam + Gameplay) di Web Editor.
+- **Gaming Multi-Signal Discovery (`gaming` mode):** Fast-path 3 tingkat (YouTube Heatmap → Transcript Reaction Burst → Fast Sampled Audio Scan) yang dioptimalkan untuk VOD panjang, otomatis memilih maks. 5 momen `CLUTCH`, `RAGE`, `FUNNY`, `JUMPSCARE`, `EPIC` beserta layout `gaming_split` (`vstack`/`hstack` Facecam + Gameplay) di Web Editor.
 
 ### 2. Autonomous Auto-Editor Agent
 - **Vision Framing Sub-Agent:** Ekstraksi 3 frame visual (15%, 50%, 85%) dikirim ke `NINEROUTER_VISION_MODEL` untuk mendeteksi layout terbaik (`full_crop` vs `blur_bg`) dan posisi tengah subjek `crop_x` (0.0–1.0) dengan fallback aman.
