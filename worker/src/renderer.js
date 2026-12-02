@@ -29,14 +29,16 @@ export function normalizeGamingConfig(gaming = {}) {
   const boxSource = source.facecam_box && typeof source.facecam_box === 'object' ? source.facecam_box : {};
   const focusSource = source.gameplay_focus && typeof source.gameplay_focus === 'object' ? source.gameplay_focus : {};
   const camFocusSource = source.facecam_focus && typeof source.facecam_focus === 'object' ? source.facecam_focus : {};
-  const w = clamp(Number(boxSource.w) || 0.08, 0.08, 1);
-  const h = clamp(Number(boxSource.h) || 0.08, 0.08, 1);
+  const w = clamp(Number(boxSource.w) || 0.04, 0.04, 1);
+  const h = clamp(Number(boxSource.h) || 0.04, 0.04, 1);
   const validPositions = ['top', 'bottom', 'left', 'right'];
   const facecam_position = validPositions.includes(source.facecam_position) ? source.facecam_position : 'top';
+  const facecam_fit = source.facecam_fit === 'contain' ? 'contain' : 'cover';
   return {
     ...source,
-    split_ratio: clamp(Number(source.split_ratio) || 0.35, 0.20, 0.50),
+    split_ratio: clamp(Number(source.split_ratio) || 0.35, 0.15, 0.70),
     facecam_position,
+    facecam_fit,
     facecam_box: {
       w, h,
       x: clamp(Number(boxSource.x) || 0, 0, 1 - w),
@@ -103,7 +105,9 @@ export function buildFilters({
     const camFocusCrop = camFocus.zoom > 1
       ? `,crop=w='iw/${camFocus.zoom}':h='ih/${camFocus.zoom}':x='clamp(iw*${camFocus.x}-ow/2,0,iw-ow)':y='clamp(ih*${camFocus.y}-oh/2,0,ih-oh)'`
       : '';
-    const camFilter = `[vcam]crop=w='iw*${box.w}':h='ih*${box.h}':x='iw*${box.x}':y='ih*${box.y}'${camFocusCrop},scale=${camW}:${camH}:force_original_aspect_ratio=increase:flags=lanczos,crop=${camW}:${camH}[cam]`;
+    const camFilter = safeGaming.facecam_fit === 'contain'
+      ? `[vcam]crop=w='iw*${box.w}':h='ih*${box.h}':x='iw*${box.x}':y='ih*${box.y}'${camFocusCrop},scale=${camW}:${camH}:force_original_aspect_ratio=decrease:flags=lanczos,pad=${camW}:${camH}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,format=yuv420p[cam]`
+      : `[vcam]crop=w='iw*${box.w}':h='ih*${box.h}':x='iw*${box.x}':y='ih*${box.y}'${camFocusCrop},scale=${camW}:${camH}:force_original_aspect_ratio=increase:flags=lanczos,crop=${camW}:${camH},setsar=1,format=yuv420p[cam]`;
     const focus = safeGaming.gameplay_focus;
     const zoom = focus.zoom;
     const gameWExpr = `min(iw,ih*${gameW}/${gameH})/${zoom}`;

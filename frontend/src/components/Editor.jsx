@@ -7,14 +7,17 @@ import {
   ChevronUp,
   Copy,
   Download,
+  Maximize2,
   Pause,
   Play,
   Scissors,
   Sparkles,
   Trash2,
   Undo2,
+  X,
 } from 'lucide-react'
 import { getProject, getRenderJob, patchClipConfig, prepareClip, renderClip, regenerateCaption } from '../api'
+import FacecamCropper from './FacecamCropper'
 
 const FONT_OPTIONS = [
   { key: 'montserrat', label: 'Montserrat', family: "'Montserrat ExtraBold', 'Montserrat', sans-serif" },
@@ -127,6 +130,7 @@ const BTN_GHOST = `${BTN} border border-line text-ink hover:border-line-2 hover:
 const DEFAULT_GAMING = {
   split_ratio: 0.35,
   facecam_position: 'top',
+  facecam_fit: 'cover',
   facecam_focus: { x: 0.5, y: 0.5, zoom: 1.0 },
   facecam_box: { x: 0.02, y: 0.65, w: 0.22, h: 0.30 },
   gameplay_focus: { x: 0.5, y: 0.5, zoom: 1.15 },
@@ -142,13 +146,14 @@ function sanitizeGaming(raw) {
   const legacyDiv = g.divider && typeof g.divider === 'object' ? g.divider : {}
   const n = (value, fallback) => Number.isFinite(Number(value)) ? Number(value) : fallback
   const round4 = (value) => Math.round(value * 10000) / 10000
-  const w = clamp(round4(n(box.w, DEFAULT_GAMING.facecam_box.w)), 0.08, 1)
-  const h = clamp(round4(n(box.h, DEFAULT_GAMING.facecam_box.h)), 0.08, 1)
+  const w = clamp(round4(n(box.w, DEFAULT_GAMING.facecam_box.w)), 0.04, 1)
+  const h = clamp(round4(n(box.h, DEFAULT_GAMING.facecam_box.h)), 0.04, 1)
   const dividerColor = g.divider_color ?? legacyDiv.color
   const CAM_POS = new Set(['top', 'bottom', 'left', 'right'])
   return {
-    split_ratio: round4(clamp(n(g.split_ratio ?? g.facecam_ratio, DEFAULT_GAMING.split_ratio), 0.20, 0.50)),
+    split_ratio: round4(clamp(n(g.split_ratio ?? g.facecam_ratio, DEFAULT_GAMING.split_ratio), 0.15, 0.70)),
     facecam_position: CAM_POS.has(g.facecam_position) ? g.facecam_position : 'top',
+    facecam_fit: g.facecam_fit === 'contain' ? 'contain' : 'cover',
     facecam_focus: {
       x: round4(clamp(n(camFocus.x, DEFAULT_GAMING.facecam_focus.x), 0, 1)),
       y: round4(clamp(n(camFocus.y, DEFAULT_GAMING.facecam_focus.y), 0, 1)),
@@ -454,28 +459,39 @@ export default function Editor({ clip, onBack }) {
       ctx.fillStyle = '#050505'
       ctx.fillRect(0, 0, cw, ch)
 
-      // 1. Facecam cover crop from gaming.facecam_box + facecam_focus
+      // 1. Facecam cover or contain crop from gaming.facecam_box + facecam_focus
       const b = g.facecam_box
       const boxX = clamp(b.x * vw, 0, vw - 1)
       const boxY = clamp(b.y * vh, 0, vh - 1)
       const boxW = clamp(b.w * vw, 1, vw - boxX)
       const boxH = clamp(b.h * vh, 1, vh - boxY)
-      const camTargetAspect = camW / Math.max(1, camH)
-      const boxAspect = boxW / Math.max(1, boxH)
-      let fBaseW = boxW
-      let fBaseH = boxH
-      if (boxAspect > camTargetAspect) {
-        fBaseW = boxH * camTargetAspect
+      if (g.facecam_fit === 'contain') {
+        ctx.fillStyle = '#000000'
+        ctx.fillRect(camX, camY, camW, camH)
+        const scale = Math.min(camW / Math.max(1, boxW), camH / Math.max(1, boxH))
+        const dw = boxW * scale
+        const dh = boxH * scale
+        const dx = camX + (camW - dw) / 2
+        const dy = camY + (camH - dh) / 2
+        ctx.drawImage(v, boxX, boxY, boxW, boxH, dx, dy, dw, dh)
       } else {
-        fBaseH = boxW / camTargetAspect
+        const camTargetAspect = camW / Math.max(1, camH)
+        const boxAspect = boxW / Math.max(1, boxH)
+        let fBaseW = boxW
+        let fBaseH = boxH
+        if (boxAspect > camTargetAspect) {
+          fBaseW = boxH * camTargetAspect
+        } else {
+          fBaseH = boxW / camTargetAspect
+        }
+        const cf = g.facecam_focus || { x: 0.5, y: 0.5, zoom: 1.0 }
+        const fZoom = Math.max(1, cf.zoom || 1)
+        const fSw = fBaseW / fZoom
+        const fSh = fBaseH / fZoom
+        const fSx = clamp(boxX + (boxW - fSw) * (cf.x ?? 0.5), boxX, boxX + boxW - fSw)
+        const fSy = clamp(boxY + (boxH - fSh) * (cf.y ?? 0.5), boxY, boxY + boxH - fSh)
+        ctx.drawImage(v, fSx, fSy, fSw, fSh, camX, camY, camW, camH)
       }
-      const cf = g.facecam_focus || { x: 0.5, y: 0.5, zoom: 1.0 }
-      const fZoom = Math.max(1, cf.zoom || 1)
-      const fSw = fBaseW / fZoom
-      const fSh = fBaseH / fZoom
-      const fSx = clamp(boxX + (boxW - fSw) * (cf.x ?? 0.5), boxX, boxX + boxW - fSw)
-      const fSy = clamp(boxY + (boxH - fSh) * (cf.y ?? 0.5), boxY, boxY + boxH - fSh)
-      ctx.drawImage(v, fSx, fSy, fSw, fSh, camX, camY, camW, camH)
 
       // 2. Gameplay cover crop with focus + zoom
       const gameTargetAspect = gameW / Math.max(1, gameH)
@@ -1903,47 +1919,77 @@ export default function Editor({ clip, onBack }) {
 
                 {layoutMode === 'gaming_split' && (
                   <div className="border-t border-emerald-500/20 pt-3 space-y-3">
-                    <p className="font-mono text-[11px] uppercase tracking-wider text-emerald-300 mb-2 font-semibold">Kontrol Gaming Layout</p>
-                    <div
-                      ref={gamingPreviewRef}
-                      className="relative aspect-video overflow-hidden rounded-lg border border-zinc-700 bg-zinc-950 touch-none"
-                      onPointerMove={handleGamingPointerMove}
-                      onPointerUp={handleGamingPointerUp}
-                      onPointerCancel={handleGamingPointerUp}
-                      onDoubleClick={handleGamingFocus}
-                    >
-                      <video src={`/api/clips/${clip.id}/video`} muted playsInline preload="metadata" className="h-full w-full object-cover" aria-label="Mini-preview sumber gaming" />
-                      <div className="pointer-events-none absolute inset-x-0 top-1/2 border-t border-white/70" />
-                      <div
-                        className="absolute rounded border-2 border-emerald-400 bg-emerald-400/10 shadow-[0_0_14px_rgba(52,211,153,.4)]"
-                        style={{ left: `${gaming.facecam_box.x * 100}%`, top: `${gaming.facecam_box.y * 100}%`, width: `${gaming.facecam_box.w * 100}%`, height: `${gaming.facecam_box.h * 100}%` }}
-                        onPointerDown={handleGamingPointerDown('move')}
+                    <div className="flex items-center justify-between">
+                      <p className="font-mono text-[11px] uppercase tracking-wider text-emerald-300 font-semibold">Kontrol Gaming Layout</p>
+                      <button
+                        type="button"
+                        onClick={() => setShowFacecamModal(true)}
+                        className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/10 px-2 py-1 text-[10px] font-medium text-emerald-300 hover:bg-emerald-500/20"
                       >
-                        <span className="pointer-events-none absolute left-1 top-1 font-mono text-[9px] font-bold text-emerald-300">FACECAM</span>
-                        {['nw', 'ne', 'sw', 'se'].map((handle) => <span key={handle} className={`absolute h-3 w-3 bg-emerald-400 ${handle.includes('n') ? 'top-0' : 'bottom-0'} ${handle.includes('w') ? 'left-0 cursor-nwse-resize' : 'right-0 cursor-nesw-resize'}`} onPointerDown={handleGamingPointerDown(handle)} />)}
-                      </div>
-                      <span className="pointer-events-none absolute bottom-1 left-2 rounded bg-black/60 px-1 text-[9px] text-zinc-300">Drag facecam · double-click focus</span>
+                        <Maximize2 className="h-3 w-3" /> Perbesar
+                      </button>
                     </div>
+                    <FacecamCropper
+                      videoRef={videoRef}
+                      videoSize={videoSize}
+                      box={gaming.facecam_box}
+                      onChange={updateFacecamBox}
+                      aspectLock={facecamAspectLock}
+                    />
                     <div className="grid grid-cols-2 gap-1.5">
                       {[['0.03','0.62','Kiri Bawah'],['0.67','0.62','Kanan Bawah'],['0.03','0.05','Kiri Atas'],['0.67','0.05','Kanan Atas']].map(([x,y,label]) => (
-                        <button key={label} type="button" onClick={() => { setGaming((p) => ({ ...p, facecam_box: { ...p.facecam_box, x: Number(x), y: Number(y) } })); setSaveState('idle') }} className="rounded border border-zinc-800 bg-zinc-950/50 px-2 py-1.5 text-[10px] text-zinc-300 hover:border-emerald-400">{label}</button>
+                        <button key={label} type="button" onClick={() => { setGaming((p) => sanitizeGaming({ ...p, facecam_box: { ...p.facecam_box, x: Number(x), y: Number(y) } })); setSaveState('idle') }} className="rounded border border-zinc-800 bg-zinc-950/50 px-2 py-1.5 text-[10px] text-zinc-300 hover:border-emerald-400">{label}</button>
                       ))}
+                    </div>
+                    <div>
+                      <span className="block font-mono text-[10px] text-zinc-400 mb-1">Kunci Rasio Kotak</span>
+                      <div className="grid grid-cols-4 gap-1">
+                        {[['free', 'Bebas'], ['16:9', '16:9'], ['4:3', '4:3'], ['1:1', '1:1']].map(([val, label]) => (
+                          <button key={val} type="button" onClick={() => setFacecamAspectLock(val)} className={`rounded border py-1 text-[10px] ${facecamAspectLock === val ? 'border-emerald-400 bg-emerald-400/15 text-emerald-300 font-semibold' : 'border-zinc-800 text-zinc-400'}`}>{label}</button>
+                        ))}
+                      </div>
+                    </div>
+                    <div>
+                      <span className="block font-mono text-[10px] text-zinc-400 mb-1">Mode Isi Panel Facecam</span>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {[['cover', 'Penuh (Cover)'], ['contain', 'Utuh (Contain)']].map(([val, label]) => (
+                          <button key={val} type="button" onClick={() => { setGaming((p) => ({ ...p, facecam_fit: val })); setSaveState('idle') }} className={`rounded border py-1.5 text-[10px] ${gaming.facecam_fit === val ? 'border-emerald-400 bg-emerald-400/15 text-emerald-300 font-semibold' : 'border-zinc-800 text-zinc-400'}`}>{label}</button>
+                        ))}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <span className="font-mono text-[10px] text-zinc-400">Input Presisi (%)</span>
+                        <button type="button" onClick={() => { setGaming((p) => sanitizeGaming({ ...p, facecam_box: { ...DEFAULT_GAMING.facecam_box } })); setSaveState('idle') }} className="text-[10px] text-zinc-400 hover:text-emerald-300">Reset Default</button>
+                      </div>
+                      <div className="grid grid-cols-4 gap-1.5">
+                        {[['x', 'X'], ['y', 'Y'], ['w', 'W'], ['h', 'H']].map(([key, label]) => (
+                          <label key={key} className="block font-mono text-[9px] text-zinc-500">
+                            {label}
+                            <input
+                              type="number"
+                              min={key === 'w' || key === 'h' ? 4 : 0}
+                              max={100}
+                              step={1}
+                              value={Math.round((gaming.facecam_box[key] ?? 0) * 100)}
+                              onChange={(e) => updateFacecamBoxPct(key, e.target.value)}
+                              className="mt-0.5 w-full rounded border border-zinc-800 bg-zinc-950 px-1.5 py-1 text-[11px] text-zinc-200 focus:border-emerald-400 focus:outline-none"
+                            />
+                          </label>
+                        ))}
+                      </div>
                     </div>
                     <div className="grid grid-cols-4 gap-1.5">
                       {[['top', 'Atas'], ['bottom', 'Bawah'], ['left', 'Kiri'], ['right', 'Kanan']].map(([pos, label]) => <button key={pos} type="button" onClick={() => { setGaming((p) => ({ ...p, facecam_position: pos })); setSaveState('idle') }} className={`rounded border py-1.5 text-[10px] ${gaming.facecam_position === pos ? 'border-emerald-400 text-emerald-300' : 'border-zinc-800 text-zinc-400'}`}>{label}</button>)}
                     </div>
-                    <div className="flex items-center justify-between gap-1.5">
-                      <label className="flex flex-1 items-center gap-1.5 text-[10px] text-zinc-300 cursor-pointer">
-                        <input type="checkbox" checked={lockFacecamAspect} onChange={(e) => setLockFacecamAspect(e.target.checked)} className="rounded border-zinc-700" style={{ accentColor: '#34d399' }} />
-                        Kunci Rasio 16:9
-                      </label>
+                    <div className="flex items-center justify-end">
                       <button type="button" onClick={() => { setGaming((p) => ({ ...p, facecam_focus: { x: 0.5, y: 0.5, zoom: 1.0 } })); setSaveState('idle') }} className="rounded border border-zinc-800 px-2 py-1 text-[10px] text-zinc-400 hover:border-emerald-400">Reset Fokus</button>
                     </div>
                     <label className="block font-mono text-[10px] text-zinc-400">Zoom Facecam: {gaming.facecam_focus.zoom.toFixed(2)}x
                       <input type="range" min="1" max="2.5" step="0.05" value={gaming.facecam_focus.zoom} onChange={(e) => { setGaming((p) => ({ ...p, facecam_focus: { ...p.facecam_focus, zoom: Number(e.target.value) } })); setSaveState('idle') }} className="mt-1 w-full accent-emerald-400" />
                     </label>
                     <label className="block font-mono text-[10px] text-zinc-400">Porsi Facecam: {Math.round(gaming.split_ratio * 100)}%
-                      <input type="range" min="0.2" max="0.5" step="0.01" value={gaming.split_ratio} onChange={(e) => { setGaming((p) => ({ ...p, split_ratio: Number(e.target.value) })); setSaveState('idle') }} className="mt-1 w-full accent-emerald-400" />
+                      <input type="range" min="0.15" max="0.70" step="0.01" value={gaming.split_ratio} onChange={(e) => { setGaming((p) => ({ ...p, split_ratio: Number(e.target.value) })); setSaveState('idle') }} className="mt-1 w-full accent-emerald-400" />
                     </label>
                     <label className="block font-mono text-[10px] text-zinc-400">Zoom Gameplay: {gaming.gameplay_focus.zoom.toFixed(1)}x
                       <input type="range" min="1" max="2.5" step="0.05" value={gaming.gameplay_focus.zoom} onChange={(e) => { setGaming((p) => ({ ...p, gameplay_focus: { ...p.gameplay_focus, zoom: Number(e.target.value) } })); setSaveState('idle') }} className="mt-1 w-full accent-emerald-400" />
@@ -2453,6 +2499,63 @@ export default function Editor({ clip, onBack }) {
           </div>
         </aside>
       </div>
+
+      {showFacecamModal && layoutMode === 'gaming_split' && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-4xl rounded-xl border border-zinc-700 bg-zinc-900 p-4 shadow-2xl space-y-3">
+            <div className="flex items-center justify-between">
+              <p className="font-mono text-xs uppercase tracking-wider text-emerald-300 font-semibold">
+                Cropper Facecam Presisi
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowFacecamModal(false)}
+                className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-zinc-100"
+                aria-label="Tutup modal"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <FacecamCropper
+              videoRef={videoRef}
+              videoSize={videoSize}
+              box={gaming.facecam_box}
+              onChange={updateFacecamBox}
+              aspectLock={facecamAspectLock}
+            />
+            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+              <div className="flex items-center gap-2 flex-1 min-w-[200px]">
+                <button
+                  type="button"
+                  onClick={togglePlay}
+                  className={`${BTN_GHOST} px-2.5`}
+                >
+                  {playing ? <Pause className="h-3.5 w-3.5" /> : <Play className="h-3.5 w-3.5" />}
+                </button>
+                <input
+                  type="range"
+                  min={0}
+                  max={duration || 1}
+                  step={0.05}
+                  value={currentTime}
+                  onChange={(e) => seekTo(Number(e.target.value))}
+                  className="flex-1 accent-emerald-400"
+                />
+                <span className="font-mono text-[11px] text-zinc-400 w-12 text-right">
+                  {currentTime.toFixed(1)}s
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowFacecamModal(false)}
+                className="rounded-lg bg-emerald-400 px-4 py-1.5 text-xs font-bold text-zinc-950 hover:bg-emerald-300"
+              >
+                Selesai
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

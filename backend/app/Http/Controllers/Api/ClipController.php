@@ -107,12 +107,16 @@ class ClipController extends Controller
             $clamp = static fn (float $v, float $min, float $max): float => round(max($min, min($max, $v)), 4);
 
             $splitRatio = is_numeric($g['split_ratio'] ?? null)
-                ? $clamp((float) $g['split_ratio'], 0.20, 0.50)
+                ? $clamp((float) $g['split_ratio'], 0.15, 0.70)
                 : 0.35;
 
             $facecamPosition = array_key_exists('facecam_position', $g)
                 ? $g['facecam_position']
                 : 'top';
+
+            $facecamFit = array_key_exists('facecam_fit', $g)
+                ? $g['facecam_fit']
+                : 'cover';
 
             $facecamFocus = is_array($g['facecam_focus'] ?? null) ? $g['facecam_focus'] : [];
             $facecamFocusX = is_numeric($facecamFocus['x'] ?? null) ? $clamp((float) $facecamFocus['x'], 0.0, 1.0) : 0.5;
@@ -120,8 +124,8 @@ class ClipController extends Controller
             $facecamFocusZoom = is_numeric($facecamFocus['zoom'] ?? null) ? $clamp((float) $facecamFocus['zoom'], 1.0, 2.5) : 1.0;
 
             $box = is_array($g['facecam_box'] ?? null) ? $g['facecam_box'] : [];
-            $boxW = is_numeric($box['w'] ?? null) ? $clamp((float) $box['w'], 0.08, 1.0) : 0.22;
-            $boxH = is_numeric($box['h'] ?? null) ? $clamp((float) $box['h'], 0.08, 1.0) : 0.30;
+            $boxW = is_numeric($box['w'] ?? null) ? $clamp((float) $box['w'], 0.04, 1.0) : 0.22;
+            $boxH = is_numeric($box['h'] ?? null) ? $clamp((float) $box['h'], 0.04, 1.0) : 0.30;
             $boxX = is_numeric($box['x'] ?? null) ? $clamp((float) $box['x'], 0.0, max(0.0, round(1.0 - $boxW, 4))) : 0.02;
             $boxY = is_numeric($box['y'] ?? null) ? $clamp((float) $box['y'], 0.0, max(0.0, round(1.0 - $boxH, 4))) : 0.65;
 
@@ -141,6 +145,7 @@ class ClipController extends Controller
             $editConfigInput['gaming'] = [
                 'split_ratio' => $splitRatio,
                 'facecam_position' => $facecamPosition,
+                'facecam_fit' => $facecamFit,
                 'facecam_focus' => [
                     'x' => $facecamFocusX,
                     'y' => $facecamFocusY,
@@ -195,8 +200,9 @@ class ClipController extends Controller
             'edit_config.subtitle.highlight_keywords' => ['sometimes', 'nullable', 'array'],
             'edit_config.subtitle.offset_sec' => ['sometimes', 'numeric', 'between:-2,2'],
             'edit_config.gaming' => ['sometimes', 'array'],
-            'edit_config.gaming.split_ratio' => ['sometimes', 'numeric', 'between:0.20,0.50'],
+            'edit_config.gaming.split_ratio' => ['sometimes', 'numeric', 'between:0.15,0.70'],
             'edit_config.gaming.facecam_position' => ['sometimes', Rule::in(['top', 'bottom', 'left', 'right'])],
+            'edit_config.gaming.facecam_fit' => ['sometimes', Rule::in(['cover', 'contain'])],
             'edit_config.gaming.facecam_focus' => ['sometimes', 'array'],
             'edit_config.gaming.facecam_focus.x' => ['required_with:edit_config.gaming.facecam_focus', 'numeric', 'between:0,1'],
             'edit_config.gaming.facecam_focus.y' => ['required_with:edit_config.gaming.facecam_focus', 'numeric', 'between:0,1'],
@@ -204,8 +210,8 @@ class ClipController extends Controller
             'edit_config.gaming.facecam_box' => ['sometimes', 'array'],
             'edit_config.gaming.facecam_box.x' => ['required_with:edit_config.gaming.facecam_box', 'numeric', 'between:0,1'],
             'edit_config.gaming.facecam_box.y' => ['required_with:edit_config.gaming.facecam_box', 'numeric', 'between:0,1'],
-            'edit_config.gaming.facecam_box.w' => ['required_with:edit_config.gaming.facecam_box', 'numeric', 'between:0.08,1'],
-            'edit_config.gaming.facecam_box.h' => ['required_with:edit_config.gaming.facecam_box', 'numeric', 'between:0.08,1'],
+            'edit_config.gaming.facecam_box.w' => ['required_with:edit_config.gaming.facecam_box', 'numeric', 'between:0.04,1'],
+            'edit_config.gaming.facecam_box.h' => ['required_with:edit_config.gaming.facecam_box', 'numeric', 'between:0.04,1'],
             'edit_config.gaming.gameplay_focus' => ['sometimes', 'array'],
             'edit_config.gaming.gameplay_focus.x' => ['required_with:edit_config.gaming.gameplay_focus', 'numeric', 'between:0,1'],
             'edit_config.gaming.gameplay_focus.y' => ['required_with:edit_config.gaming.gameplay_focus', 'numeric', 'between:0,1'],

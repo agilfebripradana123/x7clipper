@@ -119,13 +119,32 @@ test('normalizeGamingConfig meng-clamp nilai malformed dan fallback divider_colo
     divider_height: 99,
     divider_color: 'red; rm -rf',
   });
-  assert.equal(norm.split_ratio, 0.5);
+  assert.equal(norm.split_ratio, 0.7);
   assert.equal(norm.facecam_position, 'top');
+  assert.equal(norm.facecam_fit, 'cover');
   assert.deepEqual(norm.facecam_box, { w: 0.5, h: 1, x: 0.5, y: 0 });
   assert.deepEqual(norm.facecam_focus, { x: 0, y: 1, zoom: 2.5 });
   assert.deepEqual(norm.gameplay_focus, { x: 0, y: 1, zoom: 2.5 });
   assert.equal(norm.divider_height, 12);
   assert.equal(norm.divider_color, '#FFE600');
+});
+
+test('buildFilters gaming facecam_fit contain + split_ratio 0.65 + facecam_box kecil', () => {
+  const filter = buildFilters({
+    aspectRatio: '9:16',
+    layoutMode: 'gaming_split',
+    gaming: {
+      split_ratio: 0.65,
+      facecam_fit: 'contain',
+      facecam_box: { x: 0.1, y: 0.1, w: 0.05, h: 0.05 },
+    },
+  });
+  // 1920 * 0.65 = 1248 (genap), gameH = 1920 - 1248 = 672 (genap)
+  assert.ok(filter.includes("crop=w='iw*0.05':h='ih*0.05':x='iw*0.1':y='ih*0.1'"));
+  assert.ok(filter.includes('scale=1080:1248:force_original_aspect_ratio=decrease:flags=lanczos'));
+  assert.ok(filter.includes('pad=1080:1248:(ow-iw)/2:(oh-ih)/2:black'));
+  assert.ok(filter.includes('setsar=1,format=yuv420p[cam]'));
+  assert.ok(filter.includes('scale=1080:672:flags=lanczos[game]'));
 });
 
 test('buildFilters mode blur membuat stack background blur dengan gblur dan eq brightness', () => {
@@ -508,7 +527,7 @@ test('buildFilters gaming left membuat hstack=inputs=2, camW/gameW genap, dan dr
     },
   });
   // 1080 * 0.35 = 378 (even), gameW = 1080 - 378 = 702 (even)
-  assert.ok(filter.includes('scale=378:1920:force_original_aspect_ratio=increase:flags=lanczos,crop=378:1920[cam]'));
+  assert.ok(filter.includes('scale=378:1920:force_original_aspect_ratio=increase:flags=lanczos,crop=378:1920,setsar=1,format=yuv420p[cam]'));
   assert.ok(filter.includes('scale=702:1920:flags=lanczos[game]'));
   assert.ok(filter.includes('[cam][game]hstack=inputs=2'));
   assert.ok(filter.includes('drawbox=x=376:y=0:w=4:h=1920:color=#FFE600:t=fill'));

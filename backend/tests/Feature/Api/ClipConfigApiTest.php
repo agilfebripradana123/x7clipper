@@ -186,10 +186,39 @@ class ClipConfigApiTest extends TestCase
                 ],
             ],
         ])->assertOk()
-            ->assertJsonPath('data.edit_config_json.gaming.split_ratio', 0.5)
-            ->assertJsonPath('data.edit_config_json.gaming.facecam_box.w', 0.08)
+            ->assertJsonPath('data.edit_config_json.gaming.split_ratio', 0.7)
+            ->assertJsonPath('data.edit_config_json.gaming.facecam_box.w', 0.04)
             ->assertJsonPath('data.edit_config_json.gaming.gameplay_focus.zoom', 2.5)
             ->assertJsonPath('data.edit_config_json.gaming.divider_height', 12);
+    }
+
+    public function test_accepts_small_facecam_box_wider_split_ratio_and_facecam_fit_contain(): void
+    {
+        $clip = $this->makeClip();
+
+        $res = $this->patchJson("/api/clips/{$clip->id}/config", [
+            'edit_config' => [
+                'layout_mode' => 'gaming_split',
+                'gaming' => [
+                    'split_ratio' => 0.65,
+                    'facecam_fit' => 'contain',
+                    'facecam_box' => ['x' => 0.9, 'y' => 0.9, 'w' => 0.05, 'h' => 0.05],
+                ],
+            ],
+        ])->assertOk()
+            ->assertJsonPath('data.edit_config_json.gaming.split_ratio', 0.65)
+            ->assertJsonPath('data.edit_config_json.gaming.facecam_fit', 'contain')
+            ->assertJsonPath('data.edit_config_json.gaming.facecam_box.w', 0.05)
+            ->assertJsonPath('data.edit_config_json.gaming.facecam_box.h', 0.05);
+
+        $clip->refresh();
+        $gaming = $clip->edit_config_json['gaming'];
+        $this->assertSame(0.65, (float) $gaming['split_ratio']);
+        $this->assertSame('contain', $gaming['facecam_fit']);
+        $this->assertSame(0.05, (float) $gaming['facecam_box']['w']);
+        $this->assertSame(0.05, (float) $gaming['facecam_box']['h']);
+        $this->assertLessThanOrEqual(1.0, $gaming['facecam_box']['x'] + $gaming['facecam_box']['w']);
+        $this->assertLessThanOrEqual(1.0, $gaming['facecam_box']['y'] + $gaming['facecam_box']['h']);
     }
 
     public function test_accepts_facecam_position_left_and_right(): void

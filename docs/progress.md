@@ -665,3 +665,19 @@ Dokumentasi jejak eksekusi setiap fase sesuai spesifikasi `PRD.md` dan panduan `
   - `php artisan test` (`backend/`): **PASS 57/57** (271 assertions).
   - `npm run build` (`frontend/`): **PASS**.
 - **Status:** Selesai.
+
+## [2026-12-02] FacecamCropper 8-Handle, Modal Presisi, `facecam_fit` & Split Ratio `15%–70%`
+- **Frontend (`frontend/src/components/FacecamCropper.jsx`, `Editor.jsx`):**
+  - Komponen baru `FacecamCropper.jsx` dengan 8 handle resize (`nw`, `ne`, `sw`, `se`, `n`, `s`, `e`, `w`), drag pindah posisi, click & drag di area luar untuk menggambar kotak baru, overlay gelap + *rule-of-thirds*, serta dukungan `aspectLock` (`free`, `16:9`, `4:3`, `1:1`).
+  - Tombol **Perbesar** di panel Gaming membuka modal presisi (`max-w-4xl`) lengkap dengan Play/Pause, scrub slider, dan tombol **Selesai**.
+  - Tambah kontrol **Kunci Rasio Kotak**, **Mode Isi Panel Facecam** (`Penuh (Cover)` vs `Utuh (Contain)`), **Input Presisi (%)** (`X`, `Y`, `W`, `H` + `Reset Default`), dan perlebar slider `split_ratio` menjadi `15%–70%`.
+  - Sinkronisasi `drawGamingSplit` pada `<canvas>` utama untuk mode `contain` (latar hitam centered) maupun `cover`.
+- **Backend (`backend/app/Http/Controllers/Api/ClipController.php`):**
+  - Perlebar normalisasi & validasi `split_ratio` ke `[0.15, 0.70]`, perlonggar minimum `facecam_box.w/h` ke `0.04`, dan dukung `facecam_fit` (`cover | contain`).
+- **Worker (`worker/src/renderer.js`):**
+  - `normalizeGamingConfig` dan `buildFilters` (`gaming_split`) mendukung `split_ratio` `0.15–0.70`, `facecam_box` `>= 0.04`, serta `facecam_fit: 'contain'` (`decrease` + `pad=...:black` + `setsar=1,format=yuv420p`) dan `'cover'`.
+- **Hasil uji:**
+  - `php artisan test` (`backend/`): **PASS 58/58** (284 assertions).
+  - `npm test` (`worker/`): **PASS 125/125**.
+  - `npm run build` (`frontend/`): **PASS** (`3.71s`).
+- **Status:** Selesai.
