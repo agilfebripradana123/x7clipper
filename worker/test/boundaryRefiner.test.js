@@ -70,3 +70,10 @@ test('expandTimestampRange memperluas simetris dan clamp', () => {
   assert.equal(clamped.startSec, 0);
   assert.equal(clamped.endSec, 60);
 });
+
+test('mode auto: refineClipBoundaries menjaga klip utuh ~38s tanpa memaksa melar ke 60s', () => {
+  const cues = Array.from({ length: 12 }, (_, i) => ({ start: i * 10, end: i * 10 + 9.5, text: `Kalimat utuh ${i + 1}.` }));
+  const refined = refineClipBoundaries(cues, 2, 5); // 20..59.5 = 39.5s
+  const dur = cues[refined.endIdx].end - cues[refined.startIdx].start;
+  assert.ok(dur >= 38 && dur < 45);
+});

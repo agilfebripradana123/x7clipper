@@ -4,7 +4,14 @@ export class NineRouterError extends Error {
   constructor(msg, status) { super(msg); this.name = 'NineRouterError'; this.status = status; }
 }
 
-function durationRuleForPreset(durationPreset = 'medium') {
+function durationRuleForPreset(durationPreset = 'auto') {
+  if (durationPreset === 'auto') {
+    return `ATURAN DURASI WAJIB (Durasi Murni Sesuai Konteks):
+- Biarkan durasi mengalir alami mengikuti panjang topik/momennya (rentang wajar fleksibel 20–240 detik tergantung isi).
+- Jika momen lucu/reaksi/tips singkat sudah utuh di 35–45 detik, biarkan selesai di situ tanpa dipaksa dipanjangkan.
+- Jika cerita/argumen/gameplay butuh 1,5–3,5 menit agar setup, klimaks, dan reaksinya utuh, ambil penuh tanpa dipotong di tengah jalan.
+- Tetap wajib mulai dari awal kalimat/setup yang jelas dan berhenti setelah poin/reaksi selesai sepenuhnya.`;
+  }
   if (durationPreset === 'short') {
     return 'ATURAN DURASI WAJIB: WAJIB setiap klip berdurasi antara 25 hingga 65 detik; DILARANG mengembalikan klip di bawah 25 detik kecuali durasi total video lebih pendek.';
   }
@@ -95,7 +102,7 @@ export async function selectClipsFromChunk(formattedText, {
   model = process.env.NINEROUTER_MODEL,
   fetchFn = globalThis.fetch,
   maxRetries = 1,
-  durationPreset = 'medium',
+  durationPreset = 'auto',
 } = {}) {
   const url = `${baseUrl.replace(/\/$/, '')}/chat/completions`;
   const body = {
@@ -186,7 +193,7 @@ export async function selectGamingMoments(candidates, {
   model = process.env.NINEROUTER_MODEL,
   fetchFn = globalThis.fetch,
   maxRetries = 1,
-  durationPreset = 'medium',
+  durationPreset = 'auto',
 } = {}) {
   const url = `${baseUrl.replace(/\/$/, '')}/chat/completions`;
   const userContent = candidates.map((c, i) => `#${i + 1} peak=${c.peak_sec}s (${c.source}, score=${c.score}) window=${c.start_sec}..${c.end_sec}s\n${c.formattedTranscript || (c.transcript || []).map((s) => `[${s.start}-${s.end}] ${s.text}`).join(' ') || '(tanpa transkrip)'}`).join('\n\n');

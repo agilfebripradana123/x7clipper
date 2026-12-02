@@ -132,8 +132,8 @@ function formatWindowTranscript(segs = []) {
 
 export function buildGamingCandidateWindows(peaks = [], segments = [], { durationSec = 0 } = {}) {
   const raw = peaks.map((peak) => {
-    const start_sec = Math.max(0, peak.peak_sec - 120);
-    const rawEnd = peak.peak_sec + 150;
+    const start_sec = Math.max(0, peak.peak_sec - 90);
+    const rawEnd = peak.peak_sec + 90;
     const end_sec = durationSec > 0 ? Math.min(durationSec, rawEnd) : rawEnd;
     return { ...peak, start_sec, end_sec };
   }).sort((a, b) => a.start_sec - b.start_sec);

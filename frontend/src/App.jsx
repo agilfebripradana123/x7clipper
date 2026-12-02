@@ -143,7 +143,6 @@ function ErrorBox({ title, message }) {
 export default function App() {
   const [sourceMode, setSourceMode] = useState('youtube') // 'youtube' | 'upload'
   const [contentMode, setContentMode] = useState('regular') // 'regular' | 'gaming'
-  const [durationPreset, setDurationPreset] = useState('medium') // 'short' | 'medium' | 'long'
   const [url, setUrl] = useState('')
   const [videoFile, setVideoFile] = useState(null)
   const [subtitleFile, setSubtitleFile] = useState(null)
@@ -269,7 +268,7 @@ export default function App() {
     setFatalError(null)
     setCreating(true)
     try {
-      const data = await createProject(value, contentMode, durationPreset)
+      const data = await createProject(value, contentMode, 'auto')
       setProject(data)
       loadHistory()
     } catch (err) {
@@ -548,32 +547,9 @@ export default function App() {
                       )}
                     </div>
                     <div className="mb-2 flex flex-wrap items-center gap-1.5 px-1">
-                      <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-faint">
-                        Target Durasi Klip:
+                      <span className="inline-flex items-center rounded-md border border-line bg-void/60 px-2.5 py-1 font-mono text-[11px] text-muted">
+                        Durasi klip: Otomatis sesuai konteks pembicaraan &amp; momen
                       </span>
-                      <div role="radiogroup" aria-label="Target durasi klip" className="inline-flex flex-wrap rounded-lg border border-line bg-void/60 p-0.5">
-                        {[
-                          { value: 'short', label: 'Pendek (30-60 dtk)' },
-                          { value: 'medium', label: 'Sedang (1-2 mnt)' },
-                          { value: 'long', label: 'Panjang (2-4 mnt)' },
-                        ].map((opt) => (
-                          <button
-                            key={opt.value}
-                            type="button"
-                            role="radio"
-                            aria-checked={durationPreset === opt.value}
-                            onClick={() => setDurationPreset(opt.value)}
-                            disabled={creating}
-                            className={`rounded-md px-2.5 py-1 font-mono text-[11px] transition ${
-                              durationPreset === opt.value
-                                ? 'bg-accent/15 font-medium text-accent'
-                                : 'text-muted hover:text-ink'
-                            }`}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
                     </div>
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                       <div className="relative flex-1">

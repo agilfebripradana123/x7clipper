@@ -218,6 +218,7 @@ web-clipper/
 - `2026-12-01`: Audit end-to-end `gaming_split`: `Editor.jsx` pakai `<video>` `z-0 opacity-0` di bawah `<canvas>` `z-10` dengan `drawGamingSplit()` + mini-preview 16:9 drag/resize; `renderer.js` fix label `[outv]` & `-map [outv]` pada multi-cut + `normalizeGamingConfig()`; `consumer.js` merge `agentConfig` ke `currentConfig` agar `gaming` user tidak tertimpa.
 - `2026-12-01`: Optimasi Gaming VOD panjang: `MAX_GAMING_CLIPS = 5`, `MAX_GAMING_CANDIDATES = 7`, dynamic dedup gap 60s (`durationSec > 1800`), fast-path 3 tingkat (`extractHeatmapPeaks` -> `extractTranscriptPeaks` -> `extractAudioPeaks` 4 blok 600s untuk VOD > 45 menit dengan `-vn -ac 1 -ar 8000`), serta hard cap 5 klip di `consumer.js`.
 - `2026-12-02`: Target durasi klip `duration_preset` (`short: 25-65s`, `medium: 60-135s`, `long: 120-260s`): migrasi `projects.duration_preset`, selector 3 tombol di `App.jsx`, jendela kandidat gaming `[-120s, +150s]`, injeksi aturan durasi wajib di `ninerouter.js`, serta auto-expander (`expandClipToMinDuration` & `expandTimestampRange`) di `boundaryRefiner.js` + `validator.js` + `consumer.js`.
+- `2026-12-02`: Refactor durasi klip menjadi murni kontekstual (`auto`, default): hapus 3 tombol selector durasi di `App.jsx` (ganti info `Otomatis sesuai konteks`), backend `duration_preset` default `'auto'` (`in:auto,short,medium,long`), worker mode `auto` (`15-240s` tanpa paksaan `60s`), jendela kandidat gaming `[-90s, +90s]`.
 - *(Agent: tambahkan catatan keputusan baru atau temuan bug penting di baris bawah ini)*
 
 ---

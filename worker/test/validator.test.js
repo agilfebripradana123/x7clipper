@@ -73,22 +73,37 @@ test('tolak klip durasi < 3 detik', () => {
   assert.equal(result.length, 0);
 });
 
-test('terima klip durasi panjang > 110 detik (tanpa batas cap maksimal)', () => {
+test('mode auto: klip utuh 38s tidak dipaksa melar jadi 60s dan klip cerita 160s diterima utuh (15-240s)', () => {
   const bigMap = {};
-  for (let i = 1; i <= 20; i++) bigMap[`S${i}`] = { start: (i - 1) * 8, end: i * 8, text: `t${i}` };
-  // S1..S20 = 0..160 detik = 160s > 110
-  const raw = [{
-    title: 'Panjang sesuai konteks',
-    start_segment_id: 'S1',
-    end_segment_id: 'S20',
-    viral_score: 85,
-    hook_type: 'debate',
-    reason: 'r',
-    suggested_caption: 'c',
+  for (let i = 1; i <= 25; i++) bigMap[`S${i}`] = { start: (i - 1) * 8, end: i * 8, text: `Kalimat ke-${i}.` };
+
+  const shortRaw = [{
+    title: 'Momen singkat 38s',
+    start_segment_id: 'S2',
+    end_segment_id: 'S6', // 8..48 = 40s
+    viral_score: 88,
+    hook_type: 'actionable_tip',
+    reason: 'Utuh',
+    suggested_caption: 'Caption',
   }];
-  const result = validateClips(raw, bigMap, 160);
-  assert.equal(result.length, 1);
-  assert.ok(result[0].end_sec - result[0].start_sec > 110);
+  const shortRes = validateClips(shortRaw, bigMap, 200, { minSec: 15, maxSec: 240, isAuto: true });
+  assert.equal(shortRes.length, 1);
+  const shortDur = shortRes[0].end_sec - shortRes[0].start_sec;
+  assert.ok(shortDur >= 38 && shortDur < 50, `durasi ${shortDur} tidak boleh dipaksa ke 60s`);
+
+  const longRaw = [{
+    title: 'Cerita panjang 160s',
+    start_segment_id: 'S1',
+    end_segment_id: 'S20', // 0..160 = 160s
+    viral_score: 90,
+    hook_type: 'story',
+    reason: 'Utuh',
+    suggested_caption: 'Caption',
+  }];
+  const longRes = validateClips(longRaw, bigMap, 200, { minSec: 15, maxSec: 240, isAuto: true });
+  assert.equal(longRes.length, 1);
+  const longDur = longRes[0].end_sec - longRes[0].start_sec;
+  assert.ok(longDur >= 155 && longDur <= 240);
 });
 
 test('tolak klip dengan end <= start (segment terbalik)', () => {

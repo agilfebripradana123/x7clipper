@@ -4,13 +4,14 @@ import { refineClipBoundaries, expandClipToMinDuration } from './boundaryRefiner
 export { refineClipBoundaries };
 
 export const DURATION_PRESETS = {
+  auto: { minSec: 15, maxSec: 240, isAuto: true, label: 'Otomatis sesuai konteks' },
   short: { minSec: 25, maxSec: 65, label: '25–65 detik' },
   medium: { minSec: 60, maxSec: 135, label: '60–135 detik (1–2 menit)' },
   long: { minSec: 120, maxSec: 260, label: '120–260 detik (2–4 menit)' },
 };
 
 export function getDurationPreset(preset) {
-  return DURATION_PRESETS[preset] || DURATION_PRESETS.medium;
+  return DURATION_PRESETS[preset] || DURATION_PRESETS.auto;
 }
 
 const autoEditSchema = z.object({
@@ -31,7 +32,7 @@ const clipSchema = z.object({
 });
 
 /** Validasi respons AI, jalankan boundary refiner, resolve Segment-ID, lalu tambah safety padding. */
-export function validateClips(rawClips, segmentMap, videoDuration, { minSec = 3 } = {}) {
+export function validateClips(rawClips, segmentMap, videoDuration, { minSec = 15, maxSec = 240, isAuto = true } = {}) {
   if (!Array.isArray(rawClips)) return [];
 
   // Urutkan daftar segmen untuk boundary refiner
@@ -57,7 +58,7 @@ export function validateClips(rawClips, segmentMap, videoDuration, { minSec = 3 
       const origEndIdx = idToIndex.get(clip.end_segment_id);
 
       let refined = refineClipBoundaries(allSegments, origStartIdx, origEndIdx);
-      if (minSec > 3) {
+      if (!isAuto && minSec > 3) {
         refined = expandClipToMinDuration(allSegments, refined.startIdx, refined.endIdx, minSec, videoDuration);
       }
       startSegment = allSegments[refined.startIdx];
@@ -69,8 +70,8 @@ export function validateClips(rawClips, segmentMap, videoDuration, { minSec = 3 
     const start_sec = Math.max(0, startSegment.start - 0.35);
     const end_sec = Math.min(videoDuration, endSegment.end + 0.5);
     const duration = end_sec - start_sec;
-    // Tanpa batas durasi maksimal; hanya pastikan urutan benar dan durasi minimal 3 detik.
-    if (end_sec <= start_sec || duration < 3) continue;
+    const minValid = isAuto ? (videoDuration < 20 ? 3 : 15) : 3;
+    if (end_sec <= start_sec || duration < minValid || (maxSec && duration > maxSec)) continue;
 
     valid.push({ ...clip, start_sec, end_sec });
   }

@@ -49,10 +49,12 @@ class ProjectController extends Controller
 
     public function store(StoreProjectRequest $request): JsonResponse
     {
+        $durationPreset = $request->validated('duration_preset') ?? $request->input('target_duration') ?? 'auto';
+
         $project = Project::create([
             'youtube_url' => $request->validated('youtube_url'),
             'content_mode' => $request->validated('content_mode', 'regular'),
-            'duration_preset' => $request->validated('duration_preset', 'medium'),
+            'duration_preset' => $durationPreset,
             'status' => 'queued',
         ]);
 
@@ -90,13 +92,15 @@ class ProjectController extends Controller
             'video' => ['required', 'file', 'mimes:mp4,mov,m4v', 'max:512000'], // maks 500MB
             'subtitle' => ['required', 'file', 'max:10240'], // maks 10MB (vtt/srt)
             'content_mode' => ['sometimes', 'string', Rule::in(['regular', 'gaming'])],
-            'duration_preset' => ['sometimes', Rule::in(['short', 'medium', 'long'])],
+            'duration_preset' => ['sometimes', 'nullable', Rule::in(['auto', 'short', 'medium', 'long'])],
         ]);
+
+        $durationPreset = $request->input('duration_preset') ?? $request->input('target_duration') ?? 'auto';
 
         $project = Project::create([
             'source_type' => 'upload',
             'content_mode' => $request->input('content_mode', 'regular'),
-            'duration_preset' => $request->input('duration_preset', 'medium'),
+            'duration_preset' => $durationPreset,
             'video_title' => pathinfo($request->file('video')->getClientOriginalName(), PATHINFO_FILENAME),
             'status' => 'queued',
         ]);

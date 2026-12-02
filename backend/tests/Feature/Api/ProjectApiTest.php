@@ -89,33 +89,36 @@ class ProjectApiTest extends TestCase
         $this->assertCount(2, Redis::connection()->lrange('x7:jobs', 0, -1));
     }
 
-    public function test_duration_preset_defaults_to_medium_when_omitted(): void
+    public function test_duration_preset_defaults_to_auto_when_omitted(): void
     {
         $response = $this->postJson('/api/projects', [
             'youtube_url' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
         ]);
 
-        $response->assertCreated()->assertJsonPath('data.duration_preset', 'medium');
+        $response->assertCreated()->assertJsonPath('data.duration_preset', 'auto');
         $this->assertDatabaseHas('projects', [
             'id' => $response->json('data.id'),
-            'duration_preset' => 'medium',
+            'duration_preset' => 'auto',
         ]);
-        $this->assertSame('medium', json_decode(Redis::connection()->lrange('x7:jobs', 0, -1)[0], true)['duration_preset']);
+        $this->assertSame('auto', json_decode(Redis::connection()->lrange('x7:jobs', 0, -1)[0], true)['duration_preset']);
     }
 
-    public function test_duration_preset_long_is_saved_and_sent_to_job(): void
+    public function test_all_valid_duration_presets_are_accepted(): void
     {
-        $response = $this->postJson('/api/projects', [
-            'youtube_url' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
-            'duration_preset' => 'long',
-        ]);
+        foreach (['auto', 'short', 'medium', 'long'] as $preset) {
+            $response = $this->postJson('/api/projects', [
+                'youtube_url' => 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+                'duration_preset' => $preset,
+            ]);
 
-        $response->assertCreated()->assertJsonPath('data.duration_preset', 'long');
-        $this->assertDatabaseHas('projects', [
-            'id' => $response->json('data.id'),
-            'duration_preset' => 'long',
-        ]);
-        $this->assertSame('long', json_decode(Redis::connection()->lrange('x7:jobs', 0, -1)[0], true)['duration_preset']);
+            $response->assertCreated()->assertJsonPath('data.duration_preset', $preset);
+            $this->assertDatabaseHas('projects', [
+                'id' => $response->json('data.id'),
+                'duration_preset' => $preset,
+            ]);
+            $jobs = Redis::connection()->lrange('x7:jobs', 0, -1);
+            $this->assertSame($preset, json_decode($jobs[0], true)['duration_preset']);
+        }
     }
 
     public function test_invalid_duration_preset_returns_422(): void

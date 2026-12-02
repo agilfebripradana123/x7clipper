@@ -109,7 +109,7 @@ export async function analyzeProject(job, { db, getMetadata, getTranscript, sele
     if (segments.length > 0) await db.saveTranscript(project.id, segmentMap);
 
     await db.markAnalyzing(project.id);
-    const durationPreset = project.duration_preset || job.duration_preset || 'medium';
+    const durationPreset = project.duration_preset || job.duration_preset || 'auto';
     const preset = getDurationPreset(durationPreset);
     if (project.content_mode === 'gaming') {
       let peaks = extractHeatmapPeaks(meta?.heatmap || [], { durationSec });
@@ -135,17 +135,22 @@ export async function analyzeProject(job, { db, getMetadata, getTranscript, sele
               Math.abs(Number(s[key] ?? s[`${key}_sec`] ?? 0) - sec) < Math.abs(Number(segments[best][key] ?? segments[best][`${key}_sec`] ?? 0) - sec) ? idx : best
             ), 0);
             let refined = refineClipBoundaries(segments, findNearestIdx(Number(start_sec), 'start'), findNearestIdx(Number(end_sec), 'end'));
-            if (preset.minSec > 3) {
+            if (!preset.isAuto && preset.minSec > 3) {
               refined = expandClipToMinDuration(segments, refined.startIdx, refined.endIdx, preset.minSec, durationSec);
             }
             const rStart = Number(segments[refined.startIdx].start ?? segments[refined.startIdx].start_sec ?? start_sec);
             const rEnd = Number(segments[refined.endIdx].end ?? segments[refined.endIdx].end_sec ?? end_sec);
             start_sec = Math.max(0, rStart - 0.35);
             end_sec = durationSec > 0 ? Math.min(durationSec, rEnd + 0.5) : rEnd + 0.5;
-          } else if (Number.isFinite(Number(start_sec)) && Number.isFinite(Number(end_sec)) && preset.minSec > 3) {
+          } else if (Number.isFinite(Number(start_sec)) && Number.isFinite(Number(end_sec)) && !preset.isAuto && preset.minSec > 3) {
             const expanded = expandTimestampRange(start_sec, end_sec, preset.minSec, durationSec);
             start_sec = expanded.startSec;
             end_sec = expanded.endSec;
+          }
+          if (preset.isAuto && Number.isFinite(Number(start_sec)) && Number.isFinite(Number(end_sec))) {
+            const minValid = durationSec < 20 ? 3 : 15;
+            if (end_sec - start_sec > 240) end_sec = start_sec + 240;
+            if (end_sec - start_sec < minValid) return null;
           }
           return {
             ...clip,
@@ -157,6 +162,7 @@ export async function analyzeProject(job, { db, getMetadata, getTranscript, sele
             subtitle_json: [],
           };
         })
+        .filter(Boolean)
         .sort((a, b) => (b.viral_score ?? 0) - (a.viral_score ?? 0))
         .slice(0, MAX_GAMING_CLIPS);
       await db.saveClipsAndReady(project.id, clips);
@@ -183,7 +189,7 @@ export async function analyzeProject(job, { db, getMetadata, getTranscript, sele
       throw new Error(`Semua ${chunks.length} chunk gagal dianalisis: ${lastChunkError.message}`);
     }
 
-    const clips = deduplicateClips(validateClips(rawClips, segmentMap, durationSec, { minSec: preset.minSec }))
+    const clips = deduplicateClips(validateClips(rawClips, segmentMap, durationSec, { minSec: preset.minSec, maxSec: preset.maxSec, isAuto: Boolean(preset.isAuto) }))
       .map((clip) => ({ ...clip, suggested_caption: sanitizeSocialCaption(clip.suggested_caption) }));
     await db.saveClipsAndReady(project.id, clips);
     return { clips: clips.length, chunks: chunks.length };
