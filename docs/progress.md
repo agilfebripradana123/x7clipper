@@ -714,3 +714,19 @@ Dokumentasi jejak eksekusi setiap fase sesuai spesifikasi `PRD.md` dan panduan `
   - `php artisan test` (`backend/`): **PASS 58/58** (284 assertions).
   - `npm run build` (`frontend/`): **PASS**.
 - **Status:** Selesai.
+
+## [2026-12-02] Refactor Durasi Klip Otomatis Sesuai Konteks (`auto`)
+- **Frontend (`frontend/src/App.jsx`, `api.js`):**
+  - Menghapus 3 tombol pilihan manual `Target Durasi Klip` dan menggantinya dengan badge info `Durasi klip: Otomatis sesuai konteks pembicaraan & momen`.
+  - Default `durationPreset` pada `createProject` & `uploadProject` diubah ke `'auto'`.
+- **Backend (`backend/app/Http/Controllers/Api/ProjectController.php`, `StoreProjectRequest.php`):**
+  - Default `duration_preset` diubah menjadi `'auto'` dengan validasi `in:auto,short,medium,long` (plus fallback `target_duration`).
+- **Worker (`worker/src/validator.js`, `ninerouter.js`, `gamingSignals.js`, `consumer.js`):**
+  - Tambah preset `'auto'` (`minSec: 15, maxSec: 240, isAuto: true`) sebagai default.
+  - Mode `'auto'` di `ninerouter.js` membebaskan durasi mengikuti konteks topik/momen (20–240 detik) tanpa memaksa klip singkat melar ke 60 detik; `validator.js` & `consumer.js` melewati `expandClipToMinDuration` saat `isAuto`.
+  - Jendela kandidat gaming di `gamingSignals.js` disesuaikan menjadi `[-90s, +90s]`.
+- **Hasil uji:**
+  - `npm test` (`worker/`): **PASS 129/129**.
+  - `php artisan test` (`backend/`): **PASS 58/58** (296 assertions).
+  - `npm run build` (`frontend/`): **PASS**.
+- **Status:** Selesai.
