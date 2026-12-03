@@ -385,4 +385,46 @@ class ClipConfigApiTest extends TestCase
             ->assertJsonPath('data.clips.0.edit_config_json.aspect_ratio', '9:16')
             ->assertJsonPath('data.clips.0.subtitle_json', null);
     }
+
+    public function test_accepts_karaoke_highlight_and_valid_bgm_config(): void
+    {
+        $clip = $this->makeClip();
+        $musicDir = dirname(base_path()).DIRECTORY_SEPARATOR.'storage'.DIRECTORY_SEPARATOR.'music';
+        $trackFile = $musicDir.DIRECTORY_SEPARATOR.'bgm-test.mp3';
+        file_put_contents($trackFile, 'audio');
+
+        try {
+            $this->patchJson("/api/clips/{$clip->id}/config", [
+                'edit_config' => [
+                    'subtitle_karaoke' => true,
+                    'subtitle_highlight_color' => '#00ff88',
+                    'bgm' => [
+                        'enabled' => true,
+                        'track' => 'bgm-test.mp3',
+                        'volume' => 0.35,
+                        'ducking' => true,
+                    ],
+                ],
+            ])->assertOk()
+                ->assertJsonPath('data.edit_config_json.subtitle_karaoke', true)
+                ->assertJsonPath('data.edit_config_json.subtitle_highlight_color', '#00FF88')
+                ->assertJsonPath('data.edit_config_json.bgm.track', 'bgm-test.mp3')
+                ->assertJsonPath('data.edit_config_json.bgm.volume', 0.35);
+        } finally {
+            @unlink($trackFile);
+        }
+    }
+
+    public function test_rejects_missing_or_traversal_bgm_track(): void
+    {
+        $clip = $this->makeClip();
+
+        $this->patchJson("/api/clips/{$clip->id}/config", [
+            'edit_config' => ['bgm' => ['enabled' => true, 'track' => '../secret.mp3']],
+        ])->assertStatus(422)->assertJsonValidationErrors(['edit_config.bgm.track']);
+
+        $this->patchJson("/api/clips/{$clip->id}/config", [
+            'edit_config' => ['bgm' => ['enabled' => true, 'track' => 'missing.mp3']],
+        ])->assertStatus(422)->assertJsonValidationErrors(['edit_config.bgm.track']);
+    }
 }

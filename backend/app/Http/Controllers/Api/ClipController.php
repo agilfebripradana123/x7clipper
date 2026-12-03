@@ -169,6 +169,12 @@ class ClipController extends Controller
             $request->merge(['edit_config' => $editConfigInput]);
         }
 
+        $editConfigInput = $request->input('edit_config');
+        if (is_array($editConfigInput)) {
+            $editConfigInput = $this->normalizeEditorConfig($editConfigInput);
+            $request->merge(['edit_config' => $editConfigInput]);
+        }
+
         $validator = \Illuminate\Support\Facades\Validator::make($request->all(), [
             'edit_config' => ['sometimes', 'array'],
             'edit_config.trim_start' => ['sometimes', 'numeric', 'min:0'],
@@ -183,6 +189,25 @@ class ClipController extends Controller
             'edit_config.subtitle_position' => ['sometimes', Rule::in(['top', 'middle', 'bottom', 'seam'])],
             'edit_config.subtitle_offset_sec' => ['sometimes', 'numeric', 'between:-2,2'],
             'edit_config.subtitle_font_size' => ['sometimes', 'integer', 'between:32,96'],
+            'edit_config.subtitle_karaoke' => ['sometimes', 'boolean'],
+            'edit_config.subtitle_highlight_color' => ['sometimes', 'nullable', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
+            'edit_config.bgm' => ['sometimes', 'array'],
+            'edit_config.bgm.enabled' => ['sometimes', 'boolean'],
+            'edit_config.bgm.track' => ['sometimes', 'nullable', 'string', 'max:255', function (string $attribute, mixed $value, \Closure $fail): void {
+                if ($value === null || $value === '') {
+                    return;
+                }
+                if (!is_string($value) || $value !== basename($value) || !preg_match('/\A[a-zA-Z0-9._-]+\.(mp3|wav|m4a|aac|ogg)\z/i', $value)) {
+                    $fail('Track musik BGM tidak valid.');
+                    return;
+                }
+                $musicPath = dirname(base_path()).DIRECTORY_SEPARATOR.'storage'.DIRECTORY_SEPARATOR.'music'.DIRECTORY_SEPARATOR.$value;
+                if (!is_file($musicPath)) {
+                    $fail('File musik BGM tidak ditemukan.');
+                }
+            }],
+            'edit_config.bgm.volume' => ['sometimes', 'numeric', 'between:0,1'],
+            'edit_config.bgm.ducking' => ['sometimes', 'boolean'],
             'edit_config.hook_font' => ['sometimes', Rule::in(['montserrat', 'poppins', 'anton', 'bebas', 'oswald', 'jakarta'])],
             'edit_config.subtitle_font' => ['sometimes', Rule::in(['montserrat', 'poppins', 'anton', 'bebas', 'oswald', 'jakarta'])],
             'edit_config.cuts' => ['sometimes', 'array'],
@@ -396,6 +421,32 @@ class ClipController extends Controller
             'Accept-Ranges' => 'bytes',
             'Cache-Control' => 'no-cache, no-store, must-revalidate',
         ]);
+    }
+
+    private function normalizeEditorConfig(array $config): array
+    {
+        if (array_key_exists('subtitle_karaoke', $config)) {
+            $config['subtitle_karaoke'] = filter_var($config['subtitle_karaoke'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? false;
+        }
+
+        if (isset($config['subtitle_highlight_color']) && is_string($config['subtitle_highlight_color'])) {
+            $config['subtitle_highlight_color'] = strtoupper(trim($config['subtitle_highlight_color']));
+        }
+
+        if (isset($config['bgm']) && is_array($config['bgm'])) {
+            $bgm = $config['bgm'];
+            $track = isset($bgm['track']) && is_string($bgm['track']) ? trim($bgm['track']) : null;
+            $config['bgm'] = [
+                'enabled' => filter_var($bgm['enabled'] ?? false, FILTER_VALIDATE_BOOLEAN),
+                'track' => ($track === '' || $track === null) ? null : $track,
+                'volume' => is_numeric($bgm['volume'] ?? null)
+                    ? round(max(0.0, min(1.0, (float) $bgm['volume'])), 3)
+                    : 0.25,
+                'ducking' => filter_var($bgm['ducking'] ?? true, FILTER_VALIDATE_BOOLEAN),
+            ];
+        }
+
+        return $config;
     }
 
     private function clipResponse(Clip $clip, int $status): JsonResponse

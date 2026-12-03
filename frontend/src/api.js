@@ -106,3 +106,8 @@ export async function getRenderJob(id) {
   const res = await request(`/render-jobs/${id}`)
   return res.data
 }
+
+export async function getBgmCatalog() {
+  const res = await request('/music')
+  return res.data || []
+}

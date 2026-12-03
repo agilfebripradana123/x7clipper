@@ -16,7 +16,7 @@ import {
   Undo2,
   X,
 } from 'lucide-react'
-import { getProject, getRenderJob, patchClipConfig, prepareClip, renderClip, regenerateCaption } from '../api'
+import { getBgmCatalog, getProject, getRenderJob, patchClipConfig, prepareClip, renderClip, regenerateCaption } from '../api'
 import FacecamCropper from './FacecamCropper'
 
 const FONT_OPTIONS = [
@@ -287,6 +287,31 @@ export default function Editor({ clip, onBack }) {
   const [captionCopied, setCaptionCopied] = useState(false)
   const [regeneratingCaption, setRegeneratingCaption] = useState(false)
   const [captionError, setCaptionError] = useState(null)
+  const [bgmCatalog, setBgmCatalog] = useState([])
+  const [bgm, setBgm] = useState(() => clip.edit_config_json?.bgm || { id: '', volume: 0.35 })
+  const bgmRef = useRef(null)
+
+  useEffect(() => {
+    getBgmCatalog().then(setBgmCatalog).catch(() => setBgmCatalog([]))
+  }, [])
+
+  useEffect(() => {
+    const audio = bgmRef.current
+    if (!audio) return
+    audio.volume = clamp(Number(bgm.volume) || 0, 0, 1)
+    if (bgm.id && playing) audio.play().catch(() => {})
+    else audio.pause()
+  }, [bgm.id, bgm.volume, playing])
+
+  useEffect(() => {
+    const audio = bgmRef.current
+    const video = videoRef.current
+    if (!audio || !video) return
+    const sync = () => { audio.currentTime = video.currentTime }
+    sync()
+    video.addEventListener('seeking', sync)
+    return () => video.removeEventListener('seeking', sync)
+  }, [bgm.id, ready])
 
   const handleRegenerateCaption = async () => {
     if (regeneratingCaption) return
@@ -336,6 +361,7 @@ export default function Editor({ clip, onBack }) {
       color: typeof s.color === 'string' && HEX.test(s.color) ? s.color.toUpperCase() : '#FFFFFF',
       highlight_color: typeof s.highlight_color === 'string' && HEX.test(s.highlight_color) ? s.highlight_color.toUpperCase() : '#FFE600',
       highlight_keywords: Array.isArray(s.highlight_keywords) ? s.highlight_keywords : [],
+      karaoke: Boolean(s.karaoke),
       offset_sec: typeof clip.edit_config_json?.subtitle_offset_sec === 'number'
         ? clamp(round2(clip.edit_config_json.subtitle_offset_sec), -2, 2)
         : typeof s.offset_sec === 'number'
@@ -350,11 +376,12 @@ export default function Editor({ clip, onBack }) {
       start: secStr(s.start),
       end: secStr(s.end),
       text: s.text ?? '',
+      words: Array.isArray(s.words) ? s.words : undefined,
     })),
   )
 
   const updateRowText = (id, newText) => {
-    setRows((prev) => prev.map((r) => (r.id === id ? { ...r, text: newText } : r)))
+    setRows((prev) => prev.map((r) => (r.id === id ? { ...r, text: newText, words: undefined } : r)))
     setSaveState('idle')
   }
 
@@ -959,7 +986,7 @@ export default function Editor({ clip, onBack }) {
       handleSave()
     }, 800)
     return () => clearTimeout(timer)
-  }, [cuts, cropX, layoutMode, gaming, hookBanner, hookFont, subtitleFont, caption, subtitle, subtitleFontSize, rows, aspectRatio, saveState])
+  }, [cuts, cropX, layoutMode, gaming, hookBanner, hookFont, subtitleFont, caption, subtitle, subtitleFontSize, rows, aspectRatio, bgm, saveState])
 
   const handleSave = async () => {
     if (abortControllerRef.current) {
@@ -993,6 +1020,7 @@ export default function Editor({ clip, onBack }) {
           start: s,
           end: e,
           text,
+          ...(Array.isArray(cue.words) ? { words: cue.words } : {}),
         }
       })
       .filter((r) => r.text.length > 0 && r.end >= r.start)
@@ -1041,8 +1069,10 @@ export default function Editor({ clip, onBack }) {
               color: HEX.test(subtitle.color) ? subtitle.color.toUpperCase() : '#FFFFFF',
               highlight_color: HEX.test(subtitle.highlight_color) ? subtitle.highlight_color.toUpperCase() : '#FFE600',
               highlight_keywords: subtitle.highlight_keywords,
+              karaoke: Boolean(subtitle.karaoke),
               offset_sec: safeOffset,
             },
+            bgm: bgm.id ? { id: bgm.id, volume: clamp(Number(bgm.volume) || 0.35, 0, 1) } : { id: '', volume: 0.35 },
           },
           suggested_caption: caption,
           subtitles: sortedSubs,
@@ -1128,7 +1158,19 @@ export default function Editor({ clip, onBack }) {
       .filter((r) => r.end > r.start)
 
     const chunks = splitViralSubtitlesPreview(validRows, { maxWordsPerLine: 3 })
-    return chunks.find((c) => effectiveTime >= c.start && effectiveTime < c.end) || null
+    const activeChunk = chunks.find((c) => effectiveTime >= c.start && effectiveTime < c.end)
+    if (!activeChunk) return null
+
+    const parentRow = rows.find((r) => {
+      const s = Number(r.start) || 0
+      const e = Number(r.end) || 0
+      return effectiveTime >= s && effectiveTime < e
+    })
+    return {
+      ...activeChunk,
+      words: Array.isArray(parentRow?.words) ? parentRow.words : null,
+      effectiveTime,
+    }
   }, [subtitle.enabled, subtitle.offset_sec, currentTime, rows])
 
   // Perhitungan layout margin vertical identik dengan subtitleLayout di subtitleShift.js
@@ -1514,11 +1556,20 @@ export default function Editor({ clip, onBack }) {
                           const isKeyword = (subtitle.highlight_keywords || [])
                             .map((k) => String(k).toUpperCase())
                             .includes(clean)
+                          const wordHit = subtitle.karaoke && activeViralSub.words
+                            ? activeViralSub.words.find(
+                                (w) =>
+                                  String(w.word || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase() === clean &&
+                                  activeViralSub.effectiveTime >= Number(w.start) &&
+                                  activeViralSub.effectiveTime < Number(w.end),
+                              )
+                            : null
+                          const isActiveKaraoke = Boolean(wordHit) || (subtitle.karaoke && !activeViralSub.words && isKeyword)
                           return (
                             <span
                               key={wIdx}
                               style={{
-                                color: isKeyword ? subtitle.highlight_color : subtitle.color,
+                                color: isActiveKaraoke || isKeyword ? subtitle.highlight_color : subtitle.color,
                                 marginRight: '0.3em',
                               }}
                             >
@@ -2205,6 +2256,84 @@ export default function Editor({ clip, onBack }) {
                           {(subtitle.offset_sec ?? 0) > 0 ? `+${(subtitle.offset_sec ?? 0).toFixed(2)}s` : `${(subtitle.offset_sec ?? 0).toFixed(2)}s`}
                         </span>
                       </div>
+                    </div>
+
+                    {/* Karaoke Mode */}
+                    <div className="flex items-center justify-between border-t border-zinc-800/80 pt-3">
+                      <div>
+                        <span className="font-mono text-[10px] text-zinc-400 uppercase tracking-wider font-semibold">
+                          Karaoke Highlight
+                        </span>
+                        {subtitle.karaoke && !rows.some((r) => Array.isArray(r.words) && r.words.length > 0) && (
+                          <span className="ml-2 rounded bg-zinc-800 px-1.5 py-0.5 font-mono text-[9px] text-zinc-400">
+                            Cue fallback
+                          </span>
+                        )}
+                      </div>
+                      <label className="flex items-center gap-1.5 text-xs text-zinc-300 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(subtitle.karaoke)}
+                          onChange={(e) => {
+                            setSubtitle((p) => ({ ...p, karaoke: e.target.checked }))
+                            setSaveState('idle')
+                          }}
+                          className="rounded border-zinc-700"
+                          style={{ accentColor: '#eaa33c' }}
+                        />
+                        Aktif
+                      </label>
+                    </div>
+
+                    {/* BGM Latar */}
+                    <div className="border-t border-zinc-800/80 pt-3 space-y-2">
+                      <span className="block font-mono text-[10px] text-zinc-400 uppercase tracking-wider font-semibold">
+                        Musik Latar (BGM)
+                      </span>
+                      <select
+                        value={bgm.id || ''}
+                        onChange={(e) => {
+                          setBgm((p) => ({ ...p, id: e.target.value }))
+                          setSaveState('idle')
+                        }}
+                        className="w-full rounded-md border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-200 outline-none focus:border-accent"
+                      >
+                        <option value="">Tanpa BGM</option>
+                        {bgmCatalog.map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {item.name || item.title || item.id}
+                          </option>
+                        ))}
+                      </select>
+                      {bgm.id && (
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono text-[10px] text-zinc-400 w-12">Vol</span>
+                          <input
+                            type="range"
+                            min="0"
+                            max="1"
+                            step="0.05"
+                            value={bgm.volume ?? 0.35}
+                            onChange={(e) => {
+                              setBgm((p) => ({ ...p, volume: round2(Number(e.target.value)) }))
+                              setSaveState('idle')
+                            }}
+                            className="flex-1 accent-accent"
+                          />
+                          <span className="font-mono text-xs text-zinc-200 w-10 text-right">
+                            {Math.round((bgm.volume ?? 0.35) * 100)}%
+                          </span>
+                        </div>
+                      )}
+                      {bgm.id && (
+                        <audio
+                          ref={bgmRef}
+                          src={`/api/bgm/${encodeURIComponent(bgm.id)}`}
+                          loop
+                          preload="auto"
+                          className="hidden"
+                        />
+                      )}
                     </div>
 
                     {/* Warna Subtitle */}

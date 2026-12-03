@@ -94,7 +94,9 @@ Sistem mengekstrak transkrip bertimestamp, mengirimkannya ke LLM melalui **9rout
   - Penanda jeda `[PAUSE Xs]` disisipkan di transkrip untuk memberi batas kalimat alami pada auto-caption tanpa tanda baca.
   - Boundary refiner memundurkan awal klip jika diawali kata sambung gantung dan memajukan penutup klip jika terputus di tengah kalimat.
   - Audio silence snapping (`silencedetect`) mencari celah hening bicara pada rentang bantalan (padBefore 2s / padAfter 3s) agar kata pembuka tidak kepotong dan kalimat akhir tuntas.
-- **Gaming Clipper (Multi-Signal & Gaming Split):**
+- **Upgrade Retensi (Karaoke & BGM Auto-Ducking):**
+  - Subtitle Karaoke word-level `.ass` memakai word timestamps asli dari VTT YouTube (`words: [{ text, start, end }]`) jika tersedia, dengan fallback bersih per-cue tanpa mengarang timing.
+  - BGM Latar dari folder whitelist `storage/music/` (`.mp3`, `.wav`, `.m4a`, `.ogg`) dengan `sidechaincompress` auto-ducking di FFmpeg dan preview `<audio loop>` sinkron di Web Editor.
   - Mode proyek `gaming` menggabungkan sinyal YouTube Heatmap & Audio Energy/Scream Peak (`astats` Z-score) dengan jendela `[peak - 25s, peak + 15s]` untuk menemukan momen `CLUTCH | RAGE | FUNNY | JUMPSCARE | EPIC` (tetap berjalan tanpa transkrip).
   - Vision Facecam Detector memetakan `facecam_box` + `gameplay_focus`, dirender via `gaming_split` (`vstack`) dengan divider & subtitle `seam` di garis sambungan.
 

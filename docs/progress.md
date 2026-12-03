@@ -754,3 +754,20 @@ Dokumentasi jejak eksekusi setiap fase sesuai spesifikasi `PRD.md` dan panduan `
 - Menghapus panel `Hormozi`, `Podcast`, dan `Breaking` dari `frontend/src/components/Editor.jsx` agar konfigurasi editor diatur manual dan tidak tertimpa preset.
 - Menghapus helper `applyPreset` yang sudah tidak dipakai.
 - Hasil uji: `npm run build` (`frontend/`) — **PASS**.
+
+## [2026-12-03] Fase Karaoke Subtitle + BGM Auto-Ducking
+- **Worker (`worker/src/transcript.js`, `subtitleShift.js`, `renderer.js`):**
+  - Parser VTT membaca tag word timestamp asli YouTube (`<HH:MM:SS.mmm><c>`) ke field opsional `words` tanpa mengarang timing jika tidak tersedia.
+  - `toAss()` mendukung `karaoke: true` (highlight kata per kata `\k` bila `words` valid, fallback per-cue bila `words` kosong).
+  - `renderer.js`: `resolveWhitelistedBgmPath` memvalidasi file di `storage/music/`, menambah input `-stream_loop -1`, filter `sidechaincompress` auto-ducking, `afade`, `amix`, serta fallback tanpa stream audio.
+- **Backend (`backend/app/Http/Controllers/Api/MusicController.php`, `ClipController.php`, `routes/api.php`):**
+  - Endpoint `GET /api/music` & `GET /api/music/{filename}` dengan validasi basename & `realpath` whitelist `storage/music/`.
+  - `ClipController@updateConfig` memvalidasi `subtitle_karaoke`, `subtitle_highlight_color`, dan `bgm` (`enabled`, `track`, `volume`, `ducking`).
+- **Frontend (`frontend/src/api.js`, `components/Editor.jsx`):**
+  - Toggle Mode Karaoke, color picker, live preview word-level highlight / cue fallback badge, serta hapus `words` saat edit teks manual.
+  - Panel BGM (`GET /api/music`), volume slider, dan `<audio loop>` sinkron dengan Play/Pause/Seek video preview.
+- **Hasil uji:**
+  - `npm test` (`worker/`): **PASS 130/130**.
+  - `npm run build` (`frontend/`): **PASS**.
+  - `php artisan test` (`backend/`): gagal koneksi DB `127.0.0.1:3307` (`x7clip_test` / XAMPP MariaDB mati), `php -l` & `route:list --path=api/music` PASS.
+- **Status:** Selesai.

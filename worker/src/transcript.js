@@ -1,4 +1,5 @@
 const TIMESTAMP_RE = /(?:(\d{1,2}):)?(\d{2}):(\d{2})[.,](\d{3})/;
+const INLINE_TS_RE = /<((?:\d{1,2}:)?\d{2}:\d{2}[.,]\d{3})>/g;
 const CUE_SPLIT_RE = /\r?\n\r?\n/;
 const ARROW_RE = /-->/;
 
@@ -20,6 +21,42 @@ function cleanText(raw) {
     .trim();
 }
 
+/**
+ * Ekstrak word timestamps asli dari tag inline VTT `<HH:MM:SS.mmm>`.
+ * Mengembalikan null jika tidak ada tag timestamp kata (tidak mengarang timestamp).
+ */
+export function parseWordTimestamps(rawText, cueStart, cueEnd) {
+  const matches = [...String(rawText ?? '').matchAll(INLINE_TS_RE)];
+  if (matches.length < 2) return null;
+
+  const words = [];
+  let cursor = 0;
+  let currentStart = cueStart;
+
+  for (let i = 0; i <= matches.length; i++) {
+    const match = matches[i];
+    const chunkEndIdx = match ? match.index : rawText.length;
+    const chunkEnd = match ? parseTimestamp(match[1]) : cueEnd;
+    const chunkText = cleanText(rawText.slice(cursor, chunkEndIdx));
+
+    if (chunkText) {
+      const tokens = chunkText.split(' ').filter(Boolean);
+      const wStart = Number(currentStart.toFixed(3));
+      const wEnd = Number(Math.max(wStart, chunkEnd).toFixed(3));
+      for (const word of tokens) {
+        words.push({ word, start: wStart, end: wEnd });
+      }
+    }
+
+    if (match) {
+      cursor = match.index + match[0].length;
+      currentStart = chunkEnd;
+    }
+  }
+
+  return words.length > 0 ? words : null;
+}
+
 function parseRawCues(transcriptText) {
   const blocks = transcriptText.split(CUE_SPLIT_RE);
   const cues = [];
@@ -33,22 +70,27 @@ function parseRawCues(transcriptText) {
     const start = parseTimestamp(startRaw);
     const end = parseTimestamp(endRaw.split(/\s+/)[0]);
     const textLines = lines.slice(lines.indexOf(arrowLine) + 1);
-    const text = cleanText(textLines.join(' '));
+    const rawJoined = textLines.join(' ');
+    const text = cleanText(rawJoined);
     if (!text || end <= start) continue;
+
+    const words = parseWordTimestamps(rawJoined, start, end);
 
     // Filter rolling caption YouTube yang mengirimkan ulang kalimat sama
     const prev = cues[cues.length - 1];
     if (prev && prev.text === text) {
       prev.end = Math.max(prev.end, end);
+      if (words && (!prev.words || words.length > prev.words.length)) prev.words = words;
       continue;
     }
     if (prev && text.startsWith(prev.text) && text.length > prev.text.length) {
       prev.text = text;
       prev.end = Math.max(prev.end, end);
+      if (words) prev.words = words;
       continue;
     }
 
-    cues.push({ start, end, text });
+    cues.push(words ? { start, end, text, words } : { start, end, text });
   }
 
   return cues;
@@ -65,6 +107,7 @@ export function parseTranscript(transcriptText) {
 
   const segments = [];
   let currentWords = [];
+  let currentWordItems = [];
   let segStart = rawCues[0].start;
   let segEnd = rawCues[0].end;
 
@@ -73,6 +116,7 @@ export function parseTranscript(transcriptText) {
     if (currentWords.length === 0) segStart = cue.start;
     segEnd = cue.end;
     currentWords.push(cue.text);
+    if (Array.isArray(cue.words)) currentWordItems.push(...cue.words);
 
     const duration = segEnd - segStart;
     const endsWithPunct = /[.!?]$/.test(cue.text);
@@ -82,8 +126,12 @@ export function parseTranscript(transcriptText) {
     if ((duration >= 6.0 && endsWithPunct) || duration >= 10.0 || willExceed || !nextCue) {
       const id = `S${segments.length + 1}`;
       const text = currentWords.join(' ').replace(/\s+/g, ' ').trim();
-      segments.push({ id, start: segStart, end: segEnd, text });
+      const seg = currentWordItems.length > 0
+        ? { id, start: segStart, end: segEnd, text, words: currentWordItems }
+        : { id, start: segStart, end: segEnd, text };
+      segments.push(seg);
       currentWords = [];
+      currentWordItems = [];
     }
   }
 
@@ -92,7 +140,9 @@ export function parseTranscript(transcriptText) {
 
   for (let idx = 0; idx < segments.length; idx++) {
     const seg = segments[idx];
-    segmentMap[seg.id] = { start: seg.start, end: seg.end, text: seg.text };
+    segmentMap[seg.id] = seg.words
+      ? { start: seg.start, end: seg.end, text: seg.text, words: seg.words }
+      : { start: seg.start, end: seg.end, text: seg.text };
 
     if (idx > 0) {
       const prevSeg = segments[idx - 1];

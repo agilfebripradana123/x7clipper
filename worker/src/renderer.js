@@ -3,16 +3,17 @@
  * Semua posisi dalam rasio 0..1 supaya konsisten dengan preview browser.
  */
 import { spawn } from 'node:child_process';
-import { mkdir, writeFile, unlink } from 'node:fs/promises';
-import { resolve, relative, dirname } from 'node:path';
+import { mkdir, writeFile, unlink, access } from 'node:fs/promises';
+import { resolve, relative, dirname, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { toAss, assColour, assTime, subtitleLayout, sanitizeAssText, remapSubtitlesToCuts } from './subtitleShift.js';
+import { toAss, assColour, assTime, subtitleLayout, sanitizeAssText, remapSubtitlesToCuts, normalizeSubtitleStyle } from './subtitleShift.js';
 import { getFontNameFromFile, resolveFontName, getFontScaleFactor } from './fonts.js';
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const defaultOutputDir = resolve(projectRoot, 'storage/exports');
 const defaultTempDir = resolve(projectRoot, 'storage/tmp');
 const defaultFontsDir = resolve(projectRoot, 'storage/fonts');
+const defaultMusicDir = resolve(projectRoot, 'storage/music');
 
 const ALIGNMENT = { bottom: 2, middle: 5, top: 8 };
 
@@ -228,7 +229,23 @@ export function buildMultiCutFilter({ cuts, baseFilterString }) {
   return { filterComplex: lines.join(';'), hasAudioOut: true };
 }
 
-export function buildArgs({ rawClipPath, outputPath, config = {}, assPath = null, durationSec, fontsDir = defaultFontsDir }) {
+/** Whitelist path BGM hanya di dalam storage/music dengan ekstensi audio valid. */
+export function resolveBgmPath(bgmFile, musicDir = defaultMusicDir) {
+  if (!bgmFile || typeof bgmFile !== 'string') return null;
+  const trimmed = bgmFile.trim();
+  if (!trimmed) return null;
+  const candidate = resolve(musicDir, trimmed);
+  const rel = relative(musicDir, candidate);
+  if (!rel || rel.startsWith('..') || isAbsolute(rel)) {
+    throw new Error('Path BGM di luar direktori storage/music yang diizinkan');
+  }
+  if (!/\.(mp3|wav|aac|m4a|ogg|flac)$/i.test(candidate)) {
+    throw new Error('Ekstensi file BGM tidak didukung');
+  }
+  return candidate;
+}
+
+export function buildArgs({ rawClipPath, outputPath, config = {}, assPath = null, durationSec, fontsDir = defaultFontsDir, bgmPath = null, hasVideoAudio = true }) {
   const cuts = parseCuts(config, durationSec);
   const baseFilter = buildFilters({
     aspectRatio: config.aspect_ratio,
@@ -239,14 +256,45 @@ export function buildArgs({ rawClipPath, outputPath, config = {}, assPath = null
     fontsDir,
   });
 
+  const bgmVolume = clamp(Number(config.bgm_volume ?? config.bgm?.volume ?? 0.25) || 0.25, 0, 1);
+  const bgmDucking = config.bgm_ducking ?? config.bgm?.ducking ?? true;
+
   if (cuts.length > 1) {
     const multi = buildMultiCutFilter({ cuts, baseFilterString: baseFilter });
+    if (!bgmPath) {
+      return [
+        '-y',
+        '-i', rawClipPath,
+        '-filter_complex', multi.filterComplex,
+        '-map', '[outv]',
+        '-map', '[outa]',
+        '-c:v', 'libx264',
+        '-preset', 'veryfast',
+        '-crf', '18',
+        '-c:a', 'aac',
+        '-movflags', '+faststart',
+        '-progress', 'pipe:1',
+        '-nostats',
+        outputPath,
+      ];
+    }
+
+    const totalSec = seconds(cuts.reduce((sum, c) => sum + (c.end - c.start), 0));
+    const bgmChain = `[1:a]atrim=0:${totalSec},asetpts=PTS-STARTPTS,volume=${bgmVolume}[bgm]`;
+    const audioMix = hasVideoAudio
+      ? (bgmDucking
+        ? `${bgmChain};[outa]asplit=2[main_sc][main_mix];[bgm][main_sc]sidechaincompress=threshold=0.02:ratio=6:attack=200:release=1000[bgm_ducked];[main_mix][bgm_ducked]amix=inputs=2:duration=first:dropout_transition=2[final_a]`
+        : `${bgmChain};[outa][bgm]amix=inputs=2:duration=first:dropout_transition=2[final_a]`)
+      : `[1:a]atrim=0:${totalSec},asetpts=PTS-STARTPTS,volume=${bgmVolume}[final_a]`;
+
     return [
       '-y',
       '-i', rawClipPath,
-      '-filter_complex', multi.filterComplex,
+      '-stream_loop', '-1',
+      '-i', bgmPath,
+      '-filter_complex', `${multi.filterComplex};${audioMix}`,
       '-map', '[outv]',
-      '-map', '[outa]',
+      '-map', '[final_a]',
       '-c:v', 'libx264',
       '-preset', 'veryfast',
       '-crf', '18',
@@ -259,19 +307,53 @@ export function buildArgs({ rawClipPath, outputPath, config = {}, assPath = null
   }
 
   const { start, end } = cuts[0];
+  const clipDur = seconds(end - start);
   const isComplex = baseFilter.includes(';') || baseFilter.includes('[');
-  const filterFlag = isComplex ? '-filter_complex' : '-vf';
+
+  if (!bgmPath) {
+    const filterFlag = isComplex ? '-filter_complex' : '-vf';
+    return [
+      '-y',
+      '-ss', String(start),
+      '-t', String(clipDur),
+      '-i', rawClipPath,
+      filterFlag, baseFilter,
+      '-c:v', 'libx264',
+      '-preset', 'veryfast',
+      '-crf', '18',
+      '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11',
+      '-c:a', 'aac',
+      '-movflags', '+faststart',
+      '-progress', 'pipe:1',
+      '-nostats',
+      outputPath,
+    ];
+  }
+
+  let vFilter = baseFilter;
+  if (!vFilter.startsWith('[0:v]')) vFilter = `[0:v]${vFilter}`;
+  if (!vFilter.endsWith('[outv]')) vFilter = `${vFilter}[outv]`;
+
+  const bgmChain = `[1:a]atrim=0:${clipDur},asetpts=PTS-STARTPTS,volume=${bgmVolume}[bgm]`;
+  const audioMix = hasVideoAudio
+    ? (bgmDucking
+      ? `[0:a]loudnorm=I=-14:TP=-1.5:LRA=11[main_a];${bgmChain};[main_a]asplit=2[main_sc][main_mix];[bgm][main_sc]sidechaincompress=threshold=0.02:ratio=6:attack=200:release=1000[bgm_ducked];[main_mix][bgm_ducked]amix=inputs=2:duration=first:dropout_transition=2[outa]`
+      : `[0:a]loudnorm=I=-14:TP=-1.5:LRA=11[main_a];${bgmChain};[main_a][bgm]amix=inputs=2:duration=first:dropout_transition=2[outa]`)
+    : `[1:a]atrim=0:${clipDur},asetpts=PTS-STARTPTS,volume=${bgmVolume}[outa]`;
 
   return [
     '-y',
     '-ss', String(start),
-    '-t', String(seconds(end - start)),
+    '-t', String(clipDur),
     '-i', rawClipPath,
-    filterFlag, baseFilter,
+    '-stream_loop', '-1',
+    '-i', bgmPath,
+    '-filter_complex', `${vFilter};${audioMix}`,
+    '-map', '[outv]',
+    '-map', '[outa]',
     '-c:v', 'libx264',
     '-preset', 'veryfast',
     '-crf', '18',
-    '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11',
     '-c:a', 'aac',
     '-movflags', '+faststart',
     '-progress', 'pipe:1',
@@ -380,6 +462,11 @@ export async function renderClip({
     const remappedSubtitles = useSubtitles ? remapSubtitlesToCuts(activeSubtitles, cuts) : [];
     const subtitleLimitSec = totalSec > 5.5 ? seconds(totalSec - 5.0) : totalSec;
 
+    const { karaoke: subtitleKaraoke, highlightColor } = normalizeSubtitleStyle({
+      ...subtitleConfig,
+      ...config,
+    });
+
     const assContent = toAss(remappedSubtitles, {
       fontName: process.env.SUBTITLE_FONT || subtitleFontName,
       bannerFontName: hookFontName,
@@ -391,17 +478,27 @@ export async function renderClip({
       bannerText: hookText,
       bannerDurationSec: totalSec,
       primaryColour: assColour(subtitleConfig.color),
-      highlightColour: assColour(subtitleConfig.highlight_color, '&H0000E6FF'),
+      highlightColour: assColour(highlightColor),
       highlightKeywords: subtitleConfig.highlight_keywords ?? [],
       playResX: dims.width,
       playResY: dims.height,
       durationSec: subtitleLimitSec,
+      subtitleKaraoke,
     });
 
     await write(assPath, assContent);
   }
 
-  const args = buildArgs({ rawClipPath: clip.raw_clip_path, outputPath, config, assPath, durationSec });
+  let bgmPath = resolveBgmPath(config.bgm_file ?? config.bgm?.file);
+  if (bgmPath) {
+    try {
+      await access(bgmPath);
+    } catch {
+      bgmPath = null;
+    }
+  }
+
+  const args = buildArgs({ rawClipPath: clip.raw_clip_path, outputPath, config, assPath, durationSec, bgmPath });
 
   try {
     await runFfmpeg(ffmpeg, args, { spawnFn, totalSec, onProgress });

@@ -1,10 +1,13 @@
 <?php
 
 use App\Http\Controllers\Api\ClipController;
+use App\Http\Controllers\Api\MusicController;
 use App\Http\Controllers\Api\ProjectController;
 use App\Http\Controllers\Api\RenderJobController;
 use Illuminate\Support\Facades\Route;
 
+Route::get('/music', [MusicController::class, 'index']);
+Route::get('/music/{filename}', [MusicController::class, 'show'])->where('filename', '[^/]+');
 Route::get('/projects', [ProjectController::class, 'index']);
 Route::post('/projects', [ProjectController::class, 'store']);
 Route::post('/projects/upload', [ProjectController::class, 'upload']);

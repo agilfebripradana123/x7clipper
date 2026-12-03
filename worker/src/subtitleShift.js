@@ -114,13 +114,17 @@ export function shiftSubtitles(segments, startSec, endSec, { viral = false, maxW
 
   const shifted = segments
     .filter(({ start, end }) => end > startSec && start < endSec)
-    .map(({ start, end, text }) => {
+    .map(({ start, end, text, words }) => {
       const s = Math.max(0, Math.max(start, startSec) - startSec - comp);
       const e = Math.max(0, Math.min(end, endSec) - startSec - comp);
       return {
         start: rounded(s),
         end: rounded(e),
         text: sanitizeAssText(text),
+        ...(Array.isArray(words) ? { words: words
+          .filter((word) => word.end > startSec && word.start < endSec)
+          .map((word) => ({ word: sanitizeAssText(word.word), start: rounded(Math.max(0, word.start - startSec - comp)), end: rounded(Math.min(endSec, word.end) - startSec - comp) }))
+          .filter((word) => word.end > word.start) } : {}),
       };
     })
     .filter(({ start, end }) => end > start);
@@ -153,6 +157,13 @@ export function assTime(seconds) {
 }
 
 /** Hex `#RRGGBB` -> ASS PrimaryColour `&HAABBGGRR`. Nilai tak valid jadi putih. */
+export function normalizeSubtitleStyle(config = {}) {
+  const karaoke = config.subtitle_karaoke === true || config.karaoke === true;
+  const color = /^#?[0-9a-f]{6}$/i.test(String(config.highlight_color ?? ''))
+    ? String(config.highlight_color).replace(/^#/, '#').toUpperCase() : '#00E6FF';
+  return { karaoke, highlightColor: color };
+}
+
 export function assColour(hex, alpha = '00') {
   const match = /^#?([0-9a-f]{6})$/i.exec(String(hex ?? ''));
   if (!match) return `&H${alpha}FFFFFF`;
@@ -224,8 +235,9 @@ export function remapSubtitlesToCuts(subtitles, cuts) {
         result.push({
           start: rounded(timelineOffset + overlapStart - start),
           end: rounded(timelineOffset + overlapEnd - start),
-          text: cue.text,
-        });
+           text: cue.text,
+           ...(Array.isArray(cue.words) ? { words: cue.words.filter((word) => word.end > overlapStart && word.start < overlapEnd).map((word) => ({ word: word.word, start: timelineOffset + Math.max(0, word.start - start), end: timelineOffset + Math.min(end, word.end) })) } : {}),
+         });
       }
     }
     timelineOffset += end - start;
@@ -239,10 +251,15 @@ export function normalizeCueTimeline(subtitles, offsetSec = 0, totalDurationSec 
   const limit = Number(totalDurationSec) > 0 ? Number(totalDurationSec) : null;
 
   const ordered = subtitles
-    .map(({ start, end, text }) => ({
+    .map(({ start, end, text, words }) => ({
       start: Math.max(0, Number(start) + offset),
       end: Math.max(0, Number(end) + offset),
       text,
+      ...(Array.isArray(words) ? { words: words.map((w) => ({
+        word: w.word,
+        start: Math.max(0, Number(w.start) + offset),
+        end: Math.max(0, Number(w.end) + offset),
+      })) } : {}),
     }))
     .filter((c) => Number.isFinite(c.start) && Number.isFinite(c.end))
     .filter((c) => (limit === null || c.start < limit) && c.end > c.start)
@@ -292,8 +309,9 @@ export function toAss(subtitles, {
   highlightKeywords = [],
   playResX = 1080,
   playResY = 1920,
-  durationSec = null,
-} = {}) {
+   durationSec = null,
+   subtitleKaraoke = false,
+ } = {}) {
   const cleanBanner = bannerText ? sanitizeAssText(bannerText).toUpperCase() : null;
   const bannerScale = Number(playResY) > 0 ? Number(playResY) / 1920 : 1;
   const bannerMarginV = Math.round(120 * bannerScale);
@@ -328,18 +346,21 @@ Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text`;
   }
 
   const subEvents = normalizeCueTimeline(subtitles, offset, durationSec)
-     .map(({ start, end, text }) => {
-      const clean = sanitizeAssText(text).toUpperCase();
-      const words = clean.split(' ').filter(Boolean);
-      const processed = words.map((w) => {
-        const cleanWord = w.replace(/[^A-Z0-9]/g, '');
-        return kwSet.has(cleanWord)
-          ? `{\\c${highlightColour}&}${w}{\\c${primaryColour}&}`
-          : w;
-      }).join(' ');
+       .map(({ start, end, text, words: timedWords }) => {
+       const clean = sanitizeAssText(text).toUpperCase();
+       const words = clean.split(' ').filter(Boolean);
+       const processed = words.map((w) => {
+         const cleanWord = w.replace(/[^A-Z0-9]/g, '');
+         return kwSet.has(cleanWord)
+           ? `{\\c${highlightColour}&}${w}{\\c${primaryColour}&}`
+           : w;
+       }).join(' ');
+       const karaoke = subtitleKaraoke && Array.isArray(timedWords) && timedWords.length > 0
+         ? timedWords.map((word) => `{\\k${Math.max(1, Math.round((word.end - word.start) * 100))}}${sanitizeAssText(word.word).toUpperCase()}`).join(' ')
+         : processed;
 
-      return `Dialogue: 0,${assTime(start)},${assTime(end)},Default,,0,0,0,,${processed}`;
-    });
+       return `Dialogue: 0,${assTime(start)},${assTime(end)},Default,,0,0,0,,${karaoke}`;
+     });
 
   events.push(...subEvents);
 
