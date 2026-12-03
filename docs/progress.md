@@ -771,3 +771,9 @@ Dokumentasi jejak eksekusi setiap fase sesuai spesifikasi `PRD.md` dan panduan `
   - `npm run build` (`frontend/`): **PASS**.
   - `php artisan test` (`backend/`): gagal koneksi DB `127.0.0.1:3307` (`x7clip_test` / XAMPP MariaDB mati), `php -l` & `route:list --path=api/music` PASS.
 - **Status:** Selesai.
+
+## [2026-12-03] Verifikasi Backend Karaoke Subtitle & BGM dengan MariaDB Aktif
+- `php artisan test` berhasil penuh setelah MariaDB `127.0.0.1:3307` aktif: **62/62 PASS** (311 assertions).
+- `MusicController`: katalog whitelist dan file preview aman terverifikasi.
+- `ClipController@updateConfig`: `subtitle_karaoke`, `subtitle_highlight_color`, dan `bgm` (track whitelist, volume, ducking) terverifikasi validasi dan normalisasinya.
+- Endpoint render memakai `clip.edit_config_json` yang sama dari DB melalui `RenderJobController` -> Redis `render_clip` -> `consumer.js`, sehingga konfigurasi karaoke/BGM tidak dibuang saat Export.
