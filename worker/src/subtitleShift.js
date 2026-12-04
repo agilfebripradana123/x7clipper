@@ -1,3 +1,5 @@
+import { toPixelAnchor } from './overlayGeometry.js';
+
 function rounded(value) {
   return Number(value.toFixed(3));
 }
@@ -309,8 +311,10 @@ export function toAss(subtitles, {
   highlightKeywords = [],
   playResX = 1080,
   playResY = 1920,
-   durationSec = null,
-   subtitleKaraoke = false,
+  durationSec = null,
+  subtitleKaraoke = false,
+  subtitlePos = null,
+  hookPos = null,
  } = {}) {
   const cleanBanner = bannerText ? sanitizeAssText(bannerText).toUpperCase() : null;
   const bannerScale = Number(playResY) > 0 ? Number(playResY) / 1920 : 1;
@@ -340,9 +344,14 @@ Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text`;
 
   const events = [];
 
-  // Jika ada bannerText, tambahkan baris banner dengan Style: Banner (tanpa tag override \pos yang rentan rusak)
+  const subAnchor = subtitlePos ? toPixelAnchor(subtitlePos, playResX, playResY) : null;
+  const subPosTag = subAnchor ? `{\\an5\\pos(${subAnchor.px},${subAnchor.py})}` : '';
+  const hookAnchor = hookPos ? toPixelAnchor(hookPos, playResX, playResY) : null;
+  const hookPosTag = hookAnchor ? `{\\an5\\pos(${hookAnchor.px},${hookAnchor.py})}` : '';
+
+  // Jika ada bannerText, tambahkan baris banner dengan Style: Banner
   if (cleanBanner) {
-    events.push(`Dialogue: 1,0:00:00.00,${assTime(bannerDurationSec || 3600)},Banner,,0,0,0,,${cleanBanner}`);
+    events.push(`Dialogue: 1,0:00:00.00,${assTime(bannerDurationSec || 3600)},Banner,,0,0,0,,${hookPosTag}${cleanBanner}`);
   }
 
   const subEvents = normalizeCueTimeline(subtitles, offset, durationSec)
@@ -359,7 +368,7 @@ Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text`;
          ? timedWords.map((word) => `{\\k${Math.max(1, Math.round((word.end - word.start) * 100))}}${sanitizeAssText(word.word).toUpperCase()}`).join(' ')
          : processed;
 
-       return `Dialogue: 0,${assTime(start)},${assTime(end)},Default,,0,0,0,,${karaoke}`;
+       return `Dialogue: 0,${assTime(start)},${assTime(end)},Default,,0,0,0,,${subPosTag}${karaoke}`;
      });
 
   events.push(...subEvents);

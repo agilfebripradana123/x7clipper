@@ -109,6 +109,7 @@ export async function analyzeProject(job, { db, getMetadata, getTranscript, sele
     if (segments.length > 0) await db.saveTranscript(project.id, segmentMap);
 
     await db.markAnalyzing(project.id);
+    const channelName = meta?.channel || meta?.uploader || '';
     const durationPreset = project.duration_preset || job.duration_preset || 'auto';
     const preset = getDurationPreset(durationPreset);
     if (project.content_mode === 'gaming') {
@@ -126,7 +127,7 @@ export async function analyzeProject(job, { db, getMetadata, getTranscript, sele
         peaks = audioPeaks.length ? audioPeaks : transcriptPeaks;
       }
       const candidates = buildGamingCandidateWindows(peaks, segments, { durationSec });
-      const result = await selectGaming(candidates, { durationPreset });
+      const result = await selectGaming(candidates, { durationPreset, channelName });
       const rawGamingClips = (result?.clips || [])
         .map((clip) => {
           let { start_sec, end_sec } = clip;
@@ -158,7 +159,7 @@ export async function analyzeProject(job, { db, getMetadata, getTranscript, sele
             end_sec,
             hook_type: clip.moment_type,
             reason: clip.hook_text,
-            suggested_caption: sanitizeSocialCaption(clip.suggested_caption),
+            suggested_caption: sanitizeSocialCaption(clip.suggested_caption, { channelName }),
             subtitle_json: [],
           };
         })
@@ -175,7 +176,7 @@ export async function analyzeProject(job, { db, getMetadata, getTranscript, sele
     let lastChunkError;
     for (const chunk of chunks) {
       try {
-        const result = await selectClips(chunk.formattedText, { durationPreset });
+        const result = await selectClips(chunk.formattedText, { durationPreset, channelName });
         if (Array.isArray(result?.clips)) rawClips.push(...result.clips);
       } catch (error) {
         failedChunks++;
@@ -189,7 +190,7 @@ export async function analyzeProject(job, { db, getMetadata, getTranscript, sele
     }
 
     const clips = deduplicateClips(validateClips(rawClips, segmentMap, durationSec, { minSec: preset.minSec, maxSec: preset.maxSec, isAuto: Boolean(preset.isAuto) }))
-      .map((clip) => ({ ...clip, suggested_caption: sanitizeSocialCaption(clip.suggested_caption) }));
+      .map((clip) => ({ ...clip, suggested_caption: sanitizeSocialCaption(clip.suggested_caption, { channelName }) }));
     await db.saveClipsAndReady(project.id, clips);
     return { clips: clips.length, chunks: chunks.length };
   } catch (error) {

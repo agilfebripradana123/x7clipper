@@ -97,6 +97,9 @@ Sistem mengekstrak transkrip bertimestamp, mengirimkannya ke LLM melalui **9rout
 - **Upgrade Retensi (Karaoke & BGM Auto-Ducking):**
   - Subtitle Karaoke word-level `.ass` memakai word timestamps asli dari VTT YouTube (`words: [{ text, start, end }]`) jika tersedia, dengan fallback bersih per-cue tanpa mengarang timing.
   - BGM Latar dari folder whitelist `storage/music/` (`.mp3`, `.wav`, `.m4a`, `.ogg`) dengan `sidechaincompress` auto-ducking di FFmpeg dan preview `<audio loop>` sinkron di Web Editor.
+- **Kredit Sumber Otomatis & Posisi Overlay Bebas:**
+  - `suggested_caption` otomatis menyertakan baris kredit `sc: yt <nama_channel>` (lowercase, tanpa emoticon) dengan format 3 baris (`body`, `sc: yt ...`, `hashtags`) serta tombol salin 1-klik di daftar klip & editor.
+  - Posisi Subtitle (`subtitle_pos`) dan Hook Banner (`hook_pos`) dapat digeser bebas via drag-and-drop Pointer Events (dengan *magnetic center snap*) di Web Editor dan disinkronkan 1:1 ke render FFmpeg `.ass` melalui `{\an5\pos(px,py)}`.
   - Mode proyek `gaming` menggabungkan sinyal YouTube Heatmap & Audio Energy/Scream Peak (`astats` Z-score) dengan jendela `[peak - 25s, peak + 15s]` untuk menemukan momen `CLUTCH | RAGE | FUNNY | JUMPSCARE | EPIC` (tetap berjalan tanpa transkrip).
   - Vision Facecam Detector memetakan `facecam_box` + `gameplay_focus`, dirender via `gaming_split` (`vstack`) dengan divider & subtitle `seam` di garis sambungan.
 

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Clock, RefreshCw, Scissors, SlidersHorizontal } from 'lucide-react'
+import { Check, Clock, Copy, RefreshCw, Scissors, SlidersHorizontal } from 'lucide-react'
 import { prepareClip } from '../api'
 
 const HOOK = {
@@ -62,6 +62,7 @@ function PrepareBadge({ status }) {
 }
 
 function ClipCard({ clip, error, busy, onPrepare, onOpenEditor }) {
+  const [copied, setCopied] = useState(false)
   const preparing = clip.prepare_status === 'preparing' || busy
   const status = preparing ? 'preparing' : clip.prepare_status
   const hookLabel = HOOK[clip.hook_type] || clip.hook_type
@@ -69,6 +70,17 @@ function ClipCard({ clip, error, busy, onPrepare, onOpenEditor }) {
   const momentClass = momentType ? MOMENT[momentType] : null
   const showHookBadge = Boolean(hookLabel) && (!momentType || String(clip.hook_type || '').toUpperCase() !== momentType)
   const message = error || (status === 'failed' ? clip.prepare_error : null)
+
+  const handleCopyCaption = async () => {
+    if (!clip.suggested_caption) return
+    try {
+      await navigator.clipboard.writeText(clip.suggested_caption)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 1800)
+    } catch {
+      // ignore clipboard error
+    }
+  }
 
   return (
     <li className="flex h-full flex-col rounded-xl border border-line bg-panel/60 p-4 transition-colors hover:border-line-2">
@@ -107,9 +119,28 @@ function ClipCard({ clip, error, busy, onPrepare, onOpenEditor }) {
       )}
 
       {clip.suggested_caption && (
-        <blockquote className="mt-3 border-l-2 border-accent/30 pl-3 text-xs italic leading-relaxed text-faint">
-          {clip.suggested_caption}
-        </blockquote>
+        <div className="mt-3 border-l-2 border-accent/30 pl-3">
+          <blockquote className="whitespace-pre-line text-xs italic leading-relaxed text-faint">
+            {clip.suggested_caption}
+          </blockquote>
+          <button
+            type="button"
+            onClick={handleCopyCaption}
+            className="mt-1.5 inline-flex items-center gap-1 rounded border border-line bg-panel-2/70 px-2 py-0.5 font-mono text-[10px] text-muted transition hover:border-line-2 hover:text-ink"
+          >
+            {copied ? (
+              <>
+                <Check className="h-3 w-3 text-ok" aria-hidden="true" />
+                Tersalin
+              </>
+            ) : (
+              <>
+                <Copy className="h-3 w-3" aria-hidden="true" />
+                Salin Caption
+              </>
+            )}
+          </button>
+        </div>
       )}
 
       {message && (

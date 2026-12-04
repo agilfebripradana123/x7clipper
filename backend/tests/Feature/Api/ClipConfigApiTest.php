@@ -427,4 +427,24 @@ class ClipConfigApiTest extends TestCase
             'edit_config' => ['bgm' => ['enabled' => true, 'track' => 'missing.mp3']],
         ])->assertStatus(422)->assertJsonValidationErrors(['edit_config.bgm.track']);
     }
+
+    public function test_saves_and_clamps_subtitle_and_hook_positions(): void
+    {
+        $clip = $this->makeClip();
+
+        $this->patchJson("/api/clips/{$clip->id}/config", [
+            'edit_config' => [
+                'subtitle_pos' => ['x' => 0.3, 'y' => 0.65],
+                'hook_pos' => ['x' => 0.01, 'y' => 0.99],
+            ],
+        ])->assertOk()
+            ->assertJsonPath('data.edit_config_json.subtitle_pos.x', 0.3)
+            ->assertJsonPath('data.edit_config_json.subtitle_pos.y', 0.65)
+            ->assertJsonPath('data.edit_config_json.hook_pos.x', 0.05)
+            ->assertJsonPath('data.edit_config_json.hook_pos.y', 0.95);
+
+        $clip->refresh();
+        $this->assertSame(0.3, $clip->edit_config_json['subtitle_pos']['x']);
+        $this->assertSame(0.95, $clip->edit_config_json['hook_pos']['y']);
+    }
 }

@@ -8,6 +8,7 @@ import { resolve, relative, dirname, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { toAss, assColour, assTime, subtitleLayout, sanitizeAssText, remapSubtitlesToCuts, normalizeSubtitleStyle } from './subtitleShift.js';
 import { getFontNameFromFile, resolveFontName, getFontScaleFactor } from './fonts.js';
+import { resolveOverlayPos, defaultSubtitlePos, defaultHookPos } from './overlayGeometry.js';
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const defaultOutputDir = resolve(projectRoot, 'storage/exports');
@@ -467,6 +468,12 @@ export async function renderClip({
       ...config,
     });
 
+    const fallbackSubPos = defaultSubtitlePos(position);
+    const subtitlePos = config.subtitle_pos
+      ? resolveOverlayPos(config.subtitle_pos, fallbackSubPos)
+      : fallbackSubPos;
+    const hookPos = resolveOverlayPos(config.hook_pos, defaultHookPos());
+
     const assContent = toAss(remappedSubtitles, {
       fontName: process.env.SUBTITLE_FONT || subtitleFontName,
       bannerFontName: hookFontName,
@@ -484,6 +491,8 @@ export async function renderClip({
       playResY: dims.height,
       durationSec: subtitleLimitSec,
       subtitleKaraoke,
+      subtitlePos,
+      hookPos,
     });
 
     await write(assPath, assContent);

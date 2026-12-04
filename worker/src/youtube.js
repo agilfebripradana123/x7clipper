@@ -41,6 +41,7 @@ export async function getVideoMetadata(url, { run = execFileAsync } = {}) {
   return {
     id: info.id,
     title: info.title || info.fulltitle || '',
+    channel: info.channel || info.uploader || '',
     duration_sec,
     thumbnail_url: info.thumbnail || '',
     heatmap: Array.isArray(info.heatmap) ? info.heatmap : null,

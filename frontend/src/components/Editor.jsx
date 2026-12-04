@@ -18,6 +18,30 @@ import {
 } from 'lucide-react'
 import { getBgmCatalog, getProject, getRenderJob, patchClipConfig, prepareClip, renderClip, regenerateCaption } from '../api'
 import FacecamCropper from './FacecamCropper'
+import { defaultHookPos, defaultSubtitlePos, resolveOverlayPos, toPixelAnchor } from '../lib/overlayGeometry'
+
+const overlayPercent = (pos) => `${Math.round(pos * 100)}%`
+const parseOverlayPercent = (value, fallback) => {
+  const n = Number(value)
+  return Number.isFinite(n) ? clamp(n / 100, 0.05, 0.95) : fallback
+}
+
+function OverlayPositionInputs({ label, pos, onChange, onReset, resetLabel }) {
+  return <div className="mt-2 space-y-1.5">
+    <span className="block font-mono text-[10px] uppercase text-zinc-500">{label}</span>
+    <div className="flex items-center gap-1.5">
+      <label className="flex-1 text-[10px] text-zinc-500">X%
+        <input type="number" min="5" max="95" value={Math.round(pos.x * 100)} onChange={(e) => onChange({ ...pos, x: parseOverlayPercent(e.target.value, pos.x) })} className="mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-zinc-200" />
+      </label>
+      <label className="flex-1 text-[10px] text-zinc-500">Y%
+        <input type="number" min="5" max="95" value={Math.round(pos.y * 100)} onChange={(e) => onChange({ ...pos, y: parseOverlayPercent(e.target.value, pos.y) })} className="mt-1 w-full rounded border border-zinc-800 bg-zinc-950 px-2 py-1 text-xs text-zinc-200" />
+      </label>
+      <button type="button" onClick={onReset} className="mt-4 rounded border border-zinc-800 px-2 py-1 text-[10px] text-zinc-400 hover:border-accent">{resetLabel}</button>
+    </div>
+  </div>
+}
+
+const overlayTextStyle = (fontFamily, size, scale) => ({ fontFamily, fontWeight: 900, fontSize: `${size}px`, textAlign: 'center', lineHeight: 1.15, maxWidth: '100%', wordBreak: 'break-word', paintOrder: 'stroke fill', WebkitTextStroke: `${Math.round(4 * scale)}px #000000`, textShadow: '0 0 4px #000, 2px 2px 4px rgba(0,0,0,0.85)' })
 
 const FONT_OPTIONS = [
   { key: 'montserrat', label: 'Montserrat', family: "'Montserrat ExtraBold', 'Montserrat', sans-serif" },
@@ -370,6 +394,23 @@ export default function Editor({ clip, onBack }) {
     }
   })
 
+  const [subtitlePos, setSubtitlePos] = useState(() =>
+    resolveOverlayPos(
+      clip.edit_config_json?.subtitle_pos,
+      defaultSubtitlePos(
+        ['top', 'middle', 'bottom', 'seam'].includes(clip.edit_config_json?.subtitle_position)
+          ? clip.edit_config_json.subtitle_position
+          : clip.edit_config_json?.subtitle?.position || 'bottom',
+      ),
+    ),
+  )
+  const [hookPos, setHookPos] = useState(() =>
+    resolveOverlayPos(clip.edit_config_json?.hook_pos, defaultHookPos()),
+  )
+  const [draggingOverlay, setDraggingOverlay] = useState(null)
+  const [snapGuide, setSnapGuide] = useState({ x: false, y: false })
+  const dragOverlayRef = useRef({ type: null, startX: 0, startY: 0, initialPos: { x: 0.5, y: 0.5 } })
+
   const [rows, setRows] = useState(() =>
     (clip.subtitle_json || []).map((s) => ({
       id: nextRowId(),
@@ -451,6 +492,41 @@ export default function Editor({ clip, onBack }) {
   const isSeekingRef = useRef(false)
   const abortControllerRef = useRef(null)
   const dragStartCrop = useRef({ startX: 0, initialCrop: 0 })
+
+  const handleOverlayPointerDown = (event, type) => {
+    event.stopPropagation()
+    event.currentTarget.setPointerCapture?.(event.pointerId)
+    const pos = type === 'subtitle' ? subtitlePos : hookPos
+    dragOverlayRef.current = { type, startX: event.clientX, startY: event.clientY, initialPos: pos }
+    setDraggingOverlay(type)
+  }
+
+  const handleOverlayPointerMove = (event) => {
+    const drag = dragOverlayRef.current
+    if (!drag.type || !stageScale) return
+    event.stopPropagation()
+    const raw = {
+      x: drag.initialPos.x + (event.clientX - drag.startX) / (virtualDims.w * stageScale),
+      y: drag.initialPos.y + (event.clientY - drag.startY) / (virtualDims.h * stageScale),
+    }
+    const next = resolveOverlayPos(raw)
+    const snapped = { ...next }
+    const xSnap = Math.abs(next.x - 0.5) <= 0.02
+    const ySnap = Math.abs(next.y - 0.5) <= 0.02
+    if (xSnap) snapped.x = 0.5
+    if (ySnap) snapped.y = 0.5
+    if (drag.type === 'subtitle') setSubtitlePos(snapped)
+    else setHookPos(snapped)
+    setSnapGuide({ x: xSnap, y: ySnap })
+    setSaveState('idle')
+  }
+
+  const handleOverlayPointerUp = (event) => {
+    event.stopPropagation()
+    dragOverlayRef.current.type = null
+    setDraggingOverlay(null)
+    setSnapGuide({ x: false, y: false })
+  }
 
   const isBlur = layoutMode === 'blur' || layoutMode === 'blur_bg'
 
@@ -610,6 +686,14 @@ export default function Editor({ clip, onBack }) {
             if (updated.suggested_caption) setCaption(updated.suggested_caption)
             if (cfg.subtitle_font_size) setSubtitleFontSize(clamp(cfg.subtitle_font_size, 32, 96))
             if (cfg.subtitle) setSubtitle((prev) => ({ ...prev, ...cfg.subtitle }))
+            if (cfg.subtitle_pos) {
+              setSubtitlePos(resolveOverlayPos(cfg.subtitle_pos, defaultSubtitlePos(cfg.subtitle_position || cfg.subtitle?.position || 'bottom')))
+            } else if (cfg.subtitle_position || cfg.subtitle?.position) {
+              setSubtitlePos(defaultSubtitlePos(cfg.subtitle_position || cfg.subtitle?.position))
+            }
+            if (cfg.hook_pos) {
+              setHookPos(resolveOverlayPos(cfg.hook_pos, defaultHookPos()))
+            }
             if (Array.isArray(cfg.cuts) && cfg.cuts.length > 0) {
               setCuts(
                 cfg.cuts.map((cut) => ({
@@ -986,7 +1070,7 @@ export default function Editor({ clip, onBack }) {
       handleSave()
     }, 800)
     return () => clearTimeout(timer)
-  }, [cuts, cropX, layoutMode, gaming, hookBanner, hookFont, subtitleFont, caption, subtitle, subtitleFontSize, rows, aspectRatio, bgm, saveState])
+  }, [cuts, cropX, layoutMode, gaming, hookBanner, hookFont, subtitleFont, caption, subtitle, subtitleFontSize, subtitlePos, hookPos, rows, aspectRatio, bgm, saveState])
 
   const handleSave = async () => {
     if (abortControllerRef.current) {
@@ -1060,6 +1144,8 @@ export default function Editor({ clip, onBack }) {
             subtitle_font: subtitleFont,
             cuts: safeCuts,
             subtitle_position: subtitle.position,
+            subtitle_pos: resolveOverlayPos(subtitlePos, defaultSubtitlePos(subtitle.position)),
+            hook_pos: resolveOverlayPos(hookPos, defaultHookPos()),
             subtitle_offset_sec: safeOffset,
             subtitle_font_size: safeFontSize,
             subtitle: {
@@ -1485,12 +1571,25 @@ export default function Editor({ clip, onBack }) {
                     </div>
                   )}
 
+                  {/* Magnetic Center Snap Guides */}
+                  {draggingOverlay && snapGuide.x && (
+                    <div className="pointer-events-none absolute inset-y-0 left-1/2 z-30 w-px -translate-x-1/2 bg-accent/80" />
+                  )}
+                  {draggingOverlay && snapGuide.y && (
+                    <div className="pointer-events-none absolute inset-x-0 top-1/2 z-30 h-px -translate-y-1/2 bg-accent/80" />
+                  )}
+
                   {/* Hook Banner Live Preview (Identik Style: Banner di FFmpeg) */}
                   {hookBanner.enabled && hookBanner.text && (
                     <div
-                      className="pointer-events-none absolute inset-x-0 z-20 flex justify-center"
-                      style={{
-                        top: `${bannerVirtualMarginV}px`,
+className={`absolute z-20 flex justify-center rounded border border-dashed border-white/30 cursor-${draggingOverlay === 'hook' ? 'grabbing' : 'grab'}`}
+                       onPointerDown={(e) => handleOverlayPointerDown(e, 'hook')}
+                       onPointerMove={handleOverlayPointerMove}
+                       onPointerUp={handleOverlayPointerUp}
+                       style={{
+                         left: `${toPixelAnchor(hookPos, virtualDims.w, virtualDims.h).px}px`,
+                         top: `${toPixelAnchor(hookPos, virtualDims.w, virtualDims.h).py}px`,
+                         transform: 'translate(-50%, -50%)',
                         paddingLeft: `${Math.round(40 * (virtualDims.w / 1080))}px`,
                         paddingRight: `${Math.round(40 * (virtualDims.w / 1080))}px`,
                       }}
@@ -1520,17 +1619,16 @@ export default function Editor({ clip, onBack }) {
                   {/* Viral Subtitle Live Preview (Identik Style: Default di FFmpeg) */}
                   {activeViralSub && (
                     <div
-                      className="pointer-events-none absolute inset-x-0 z-20 flex justify-center"
+                      className={`absolute z-20 flex max-w-[92%] justify-center rounded border border-dashed border-white/30 ${
+                        draggingOverlay === 'subtitle' ? 'cursor-grabbing' : 'cursor-grab'
+                      }`}
+                      onPointerDown={(e) => handleOverlayPointerDown(e, 'subtitle')}
+                      onPointerMove={handleOverlayPointerMove}
+                      onPointerUp={handleOverlayPointerUp}
                       style={{
-                        top: subtitle.position === 'top'
-                          ? `${subtitleVirtualMarginV}px`
-                          : subtitle.position === 'middle'
-                            ? '50%'
-                            : subtitle.position === 'seam'
-                              ? `${(gaming.facecam_position === 'top' ? gaming.split_ratio : 1 - gaming.split_ratio) * 100}%`
-                              : 'auto',
-                        bottom: subtitle.position === 'bottom' ? `${subtitleVirtualMarginV}px` : 'auto',
-                        transform: subtitle.position === 'middle' || subtitle.position === 'seam' ? 'translateY(-50%)' : 'none',
+                        left: `${toPixelAnchor(subtitlePos, virtualDims.w, virtualDims.h).px}px`,
+                        top: `${toPixelAnchor(subtitlePos, virtualDims.w, virtualDims.h).py}px`,
+                        transform: 'translate(-50%, -50%)',
                         paddingLeft: `${Math.round(40 * (virtualDims.w / 1080))}px`,
                         paddingRight: `${Math.round(40 * (virtualDims.w / 1080))}px`,
                       }}
@@ -2079,6 +2177,13 @@ export default function Editor({ clip, onBack }) {
                           })}
                         </div>
                       </div>
+                      <OverlayPositionInputs
+                        label="Posisi Hook Banner"
+                        pos={hookPos}
+                        onChange={(next) => { setHookPos(resolveOverlayPos(next, defaultHookPos())); setSaveState('idle') }}
+                        onReset={() => { setHookPos(defaultHookPos()); setSaveState('idle') }}
+                        resetLabel="Reset Posisi Hook"
+                      />
                     </div>
                   )}
                 </div>
@@ -2157,8 +2262,9 @@ export default function Editor({ clip, onBack }) {
                               key={val}
                               type="button"
                               onClick={() => {
-                                setSubtitle((p) => ({ ...p, position: val }))
-                                setSaveState('idle')
+                                 setSubtitle((p) => ({ ...p, position: val }))
+                                 if (val !== 'seam') setSubtitlePos(defaultSubtitlePos(val))
+                                 setSaveState('idle')
                               }}
                               className={`rounded-md py-1.5 text-xs font-medium transition ${
                                 active
@@ -2171,6 +2277,13 @@ export default function Editor({ clip, onBack }) {
                           )
                         })}
                       </div>
+                      <OverlayPositionInputs
+                        label="Posisi Presisi Subtitle"
+                        pos={subtitlePos}
+                        onChange={(next) => { setSubtitlePos(resolveOverlayPos(next)); setSaveState('idle') }}
+                        onReset={() => { setSubtitlePos({ x: 0.5, y: 0.82 }); setSaveState('idle') }}
+                        resetLabel="Reset Tengah"
+                      />
                     </div>
 
                     {/* Ukuran Font Subtitle (Presets + Slider 32..96) */}

@@ -171,6 +171,19 @@ class ClipController extends Controller
 
         $editConfigInput = $request->input('edit_config');
         if (is_array($editConfigInput)) {
+            $clampPos = static fn (float $v): float => round(max(0.05, min(0.95, $v)), 4);
+            foreach (['subtitle_pos', 'hook_pos'] as $posKey) {
+                if (isset($editConfigInput[$posKey]) && is_array($editConfigInput[$posKey])) {
+                    $pos = $editConfigInput[$posKey];
+                    if (is_numeric($pos['x'] ?? null)) {
+                        $pos['x'] = $clampPos((float) $pos['x']);
+                    }
+                    if (is_numeric($pos['y'] ?? null)) {
+                        $pos['y'] = $clampPos((float) $pos['y']);
+                    }
+                    $editConfigInput[$posKey] = $pos;
+                }
+            }
             $editConfigInput = $this->normalizeEditorConfig($editConfigInput);
             $request->merge(['edit_config' => $editConfigInput]);
         }
@@ -187,6 +200,12 @@ class ClipController extends Controller
             'edit_config.hook_banner.enabled' => ['sometimes', 'boolean'],
             'edit_config.hook_banner.text' => ['sometimes', 'nullable', 'string', 'max:255'],
             'edit_config.subtitle_position' => ['sometimes', Rule::in(['top', 'middle', 'bottom', 'seam'])],
+            'edit_config.subtitle_pos' => ['sometimes', 'nullable', 'array'],
+            'edit_config.subtitle_pos.x' => ['required_with:edit_config.subtitle_pos', 'numeric', 'between:0.05,0.95'],
+            'edit_config.subtitle_pos.y' => ['required_with:edit_config.subtitle_pos', 'numeric', 'between:0.05,0.95'],
+            'edit_config.hook_pos' => ['sometimes', 'nullable', 'array'],
+            'edit_config.hook_pos.x' => ['required_with:edit_config.hook_pos', 'numeric', 'between:0.05,0.95'],
+            'edit_config.hook_pos.y' => ['required_with:edit_config.hook_pos', 'numeric', 'between:0.05,0.95'],
             'edit_config.subtitle_offset_sec' => ['sometimes', 'numeric', 'between:-2,2'],
             'edit_config.subtitle_font_size' => ['sometimes', 'integer', 'between:32,96'],
             'edit_config.subtitle_karaoke' => ['sometimes', 'boolean'],

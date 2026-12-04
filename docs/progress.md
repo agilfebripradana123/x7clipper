@@ -777,3 +777,21 @@ Dokumentasi jejak eksekusi setiap fase sesuai spesifikasi `PRD.md` dan panduan `
 - `MusicController`: katalog whitelist dan file preview aman terverifikasi.
 - `ClipController@updateConfig`: `subtitle_karaoke`, `subtitle_highlight_color`, dan `bgm` (track whitelist, volume, ducking) terverifikasi validasi dan normalisasinya.
 - Endpoint render memakai `clip.edit_config_json` yang sama dari DB melalui `RenderJobController` -> Redis `render_clip` -> `consumer.js`, sehingga konfigurasi karaoke/BGM tidak dibuang saat Export.
+
+## [2026-12-03] Kredit Sumber Otomatis (`sc: yt`) & Posisi Subtitle/Hook Bebas (Drag-and-Drop)
+- **Worker (`worker/src/captionSanitizer.js`, `youtube.js`, `ninerouter.js`, `consumer.js`):**
+  - `sanitizeSocialCaption(text, { channelName })` memformat caption 3 baris (`body\nsc: yt <channel>\nhashtags`), membersihkan duplikat `sc:`/`source:`, memotong body `<= 80` char, dan menempatkan `#namachannel` di awal hashtag.
+  - `youtube.js` mengekspos `channel`; `ninerouter.js` & `consumer.js` meneruskan `channelName` ke sanitizer.
+- **Worker Overlay (`worker/src/overlayGeometry.js`, `subtitleShift.js`, `renderer.js`):**
+  - Helper `overlayGeometry.js` (`resolveOverlayPos`, `defaultSubtitlePos`, `defaultHookPos`, `toPixelAnchor`) menyamakan koordinat `[0.05, 0.95]` dengan frontend.
+  - `toAss()` menyisipkan `{\an5\pos(px,py)}` untuk subtitle (termasuk mode karaoke) dan hook banner sesuai `subtitle_pos` & `hook_pos`.
+- **Backend (`backend/app/Http/Controllers/Api/ClipController.php`):**
+  - Normalisasi & validasi `edit_config.subtitle_pos` dan `edit_config.hook_pos` (`[0.05, 0.95]`).
+- **Frontend (`frontend/src/lib/overlayGeometry.js`, `ClipList.jsx`, `Editor.jsx`):**
+  - `ClipList.jsx`: tampilkan `suggested_caption` dengan `whitespace-pre-line` + tombol **Salin Caption** 1-klik.
+  - `Editor.jsx`: drag-and-drop Pointer Events untuk Subtitle & Hook Banner di atas video preview (dengan magnetic center snap `<= 0.02` & garis bantu) + input presisi `X%`/`Y%` & tombol reset di panel kontrol.
+- **Hasil uji:**
+  - `npm test` (`worker/`): **PASS 134/134**.
+  - `php artisan test` (`backend/`): **PASS 63/63** (318 assertions).
+  - `npm run build` (`frontend/`): **PASS** (2201 modules).
+- **Status:** Selesai.

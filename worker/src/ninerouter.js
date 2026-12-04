@@ -42,6 +42,7 @@ ATURAN WAJIB:
    - Gunakan panggilan akrab/singkat YouTuber jika relevan (misal "bang windah", "om deddy", "bang radit") atau langsung kalimat reaksinya.
    - Variasikan angle tiap klip (reaksi spontan/dry humor, sindiran halus/plot twist, pancingan komentar santai, atau kutipan nyelekit singkat).
    - Panjang: 1 kalimat sangat pendek (5–11 kata di luar hashtag), huruf kecil semua (lowercase), TANPA emoji/emoticon.
+   - Baris kredit "sc: yt ..." ditambahkan otomatis oleh sistem, jadi JANGAN tulis "sc:" atau "source:" secara manual.
    - Akhiri 2–3 hashtag saja: #namachannel + 1–2 hashtag topik/game spesifik. DILARANG hashtag spam (#fyp #viral #clips #shorts #momenkocak #videohiburan).
    - Contoh KAKU (DILARANG): "deddy corbuzier merasa terkejut mendengar kisah pengusaha sukses dari nol #deddycorbuzier #podcast #inspirasi"
    - Contoh NATURAL (TIRU): "om deddy sampe melongo denger cerita mulai dari nol ini #deddycorbuzier #podcastindo"
@@ -110,6 +111,7 @@ export async function selectClipsFromChunk(formattedText, {
   fetchFn = globalThis.fetch,
   maxRetries = 1,
   durationPreset = 'auto',
+  channelName = '',
 } = {}) {
   const url = `${baseUrl.replace(/\/$/, '')}/chat/completions`;
   const body = {

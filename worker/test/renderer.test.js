@@ -308,7 +308,7 @@ test('renderClip dengan hook_banner bebas artefak 12)} dan aman terhadap karakte
   // Pastikan tidak ada artefak "12)}" atau kurung kurawal bocor
   assert.ok(!assText.includes('12)}'));
   assert.ok(!assText.includes('{TEST'));
-  assert.ok(!assText.includes('\\pos('));
+  assert.ok(assText.includes('{\\an5\\pos(540,269)}'));
   // Style top dengan banner harus memiliki MarginV 340
   assert.ok(assText.includes(',8,40,40,340,1'));
 });
