@@ -1,4 +1,4 @@
-import { toPixelAnchor } from './overlayGeometry.js';
+import { toPixelAnchor, resolveOverlaySize, resolveOverlayWidth, wrapOverlayText } from './overlayGeometry.js';
 
 function rounded(value) {
   return Number(value.toFixed(3));
@@ -315,11 +315,13 @@ export function toAss(subtitles, {
   subtitleKaraoke = false,
   subtitlePos = null,
   hookPos = null,
+  subtitleMaxWidth = 0.86,
+  hookMaxWidth = 0.86,
  } = {}) {
   const cleanBanner = bannerText ? sanitizeAssText(bannerText).toUpperCase() : null;
   const bannerScale = Number(playResY) > 0 ? Number(playResY) / 1920 : 1;
   const bannerMarginV = Math.round(120 * bannerScale);
-  const bFontSize = bannerFontSize ?? Math.round(56 * (Number(playResX) > 0 ? Number(playResX) / 1080 : 1));
+  const bFontSize = bannerFontSize ?? Math.round(resolveOverlaySize(56, { kind: 'hook' }) * (Number(playResX) > 0 ? Number(playResX) / 1080 : 1));
   const bFont = bannerFontName || 'Anton';
   const bannerStyle = cleanBanner
     ? `Style: Banner,${bFont},${bFontSize},&H00FFFFFF,&H000000FF,&H00000000,&H80000000,1,0,0,0,100,100,0,0,1,3,2,8,40,40,${bannerMarginV},1\n`
@@ -351,7 +353,7 @@ Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text`;
 
   // Jika ada bannerText, tambahkan baris banner dengan Style: Banner
   if (cleanBanner) {
-    events.push(`Dialogue: 1,0:00:00.00,${assTime(bannerDurationSec || 3600)},Banner,,0,0,0,,${hookPosTag}${cleanBanner}`);
+    events.push(`Dialogue: 1,0:00:00.00,${assTime(bannerDurationSec || 3600)},Banner,,0,0,0,,${hookPosTag}${wrapOverlayText(cleanBanner, { maxWidth: hookMaxWidth, fontSize: bFontSize, playResX })}`);
   }
 
   const subEvents = normalizeCueTimeline(subtitles, offset, durationSec)
@@ -364,11 +366,12 @@ Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text`;
            ? `{\\c${highlightColour}&}${w}{\\c${primaryColour}&}`
            : w;
        }).join(' ');
-       const karaoke = subtitleKaraoke && Array.isArray(timedWords) && timedWords.length > 0
-         ? timedWords.map((word) => `{\\k${Math.max(1, Math.round((word.end - word.start) * 100))}}${sanitizeAssText(word.word).toUpperCase()}`).join(' ')
-         : processed;
+        const karaoke = subtitleKaraoke && Array.isArray(timedWords) && timedWords.length > 0
+          ? timedWords.map((word) => `{\\k${Math.max(1, Math.round((word.end - word.start) * 100))}}${sanitizeAssText(word.word).toUpperCase()}`).join(' ')
+          : processed;
+        const wrapped = wrapOverlayText(karaoke, { maxWidth: subtitleMaxWidth, fontSize, playResX });
 
-       return `Dialogue: 0,${assTime(start)},${assTime(end)},Default,,0,0,0,,${subPosTag}${karaoke}`;
+        return `Dialogue: 0,${assTime(start)},${assTime(end)},Default,,0,0,0,,${subPosTag}${wrapped}`;
      });
 
   events.push(...subEvents);

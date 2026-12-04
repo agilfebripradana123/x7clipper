@@ -207,7 +207,10 @@ class ClipController extends Controller
             'edit_config.hook_pos.x' => ['required_with:edit_config.hook_pos', 'numeric', 'between:0.05,0.95'],
             'edit_config.hook_pos.y' => ['required_with:edit_config.hook_pos', 'numeric', 'between:0.05,0.95'],
             'edit_config.subtitle_offset_sec' => ['sometimes', 'numeric', 'between:-2,2'],
-            'edit_config.subtitle_font_size' => ['sometimes', 'integer', 'between:32,96'],
+            'edit_config.subtitle_font_size' => ['sometimes', 'integer', 'between:24,110'],
+            'edit_config.subtitle_max_width' => ['sometimes', 'numeric', 'between:0.30,0.95'],
+            'edit_config.hook_font_size' => ['sometimes', 'integer', 'between:24,120'],
+            'edit_config.hook_max_width' => ['sometimes', 'numeric', 'between:0.30,0.95'],
             'edit_config.subtitle_karaoke' => ['sometimes', 'boolean'],
             'edit_config.subtitle_highlight_color' => ['sometimes', 'nullable', 'string', 'regex:/^#[0-9A-Fa-f]{6}$/'],
             'edit_config.bgm' => ['sometimes', 'array'],
@@ -301,6 +304,12 @@ class ClipController extends Controller
         $validated = $validator->validated();
 
         $config = array_merge($clip->edit_config_json ?? [], $request->input('edit_config', []));
+        if (! array_key_exists('subtitle_max_width', $config)) {
+            $config['subtitle_max_width'] = 0.86;
+        }
+        if (! array_key_exists('hook_max_width', $config)) {
+            $config['hook_max_width'] = 0.86;
+        }
         $duration = round((float) $clip->end_sec - (float) $clip->start_sec, 3);
         // Silence snapping (padBefore 2s + padAfter 3s) dapat memperpanjang durasi aktual klip mentah hingga +6s
         $maxDuration = $duration + 6.0;
@@ -444,6 +453,26 @@ class ClipController extends Controller
 
     private function normalizeEditorConfig(array $config): array
     {
+        if (array_key_exists('subtitle_font_size', $config) && is_numeric($config['subtitle_font_size'])) {
+            $config['subtitle_font_size'] = max(24, min(110, (int) round((float) $config['subtitle_font_size'])));
+        }
+
+        if (array_key_exists('hook_font_size', $config) && is_numeric($config['hook_font_size'])) {
+            $config['hook_font_size'] = max(24, min(120, (int) round((float) $config['hook_font_size'])));
+        }
+
+        if (array_key_exists('subtitle_max_width', $config)) {
+            $config['subtitle_max_width'] = is_numeric($config['subtitle_max_width'])
+                ? round(max(0.30, min(0.95, (float) $config['subtitle_max_width'])), 4)
+                : 0.86;
+        }
+
+        if (array_key_exists('hook_max_width', $config)) {
+            $config['hook_max_width'] = is_numeric($config['hook_max_width'])
+                ? round(max(0.30, min(0.95, (float) $config['hook_max_width'])), 4)
+                : 0.86;
+        }
+
         if (array_key_exists('subtitle_karaoke', $config)) {
             $config['subtitle_karaoke'] = filter_var($config['subtitle_karaoke'], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE) ?? false;
         }

@@ -795,3 +795,18 @@ Dokumentasi jejak eksekusi setiap fase sesuai spesifikasi `PRD.md` dan panduan `
   - `php artisan test` (`backend/`): **PASS 63/63** (318 assertions).
   - `npm run build` (`frontend/`): **PASS** (2201 modules).
 - **Status:** Selesai.
+
+## [2026-12-03] Kontrol Teks Subtitle & Hook Interaktif (`TextOverlayBox`, Ukuran, Lebar Wrap & Mini-Toolbar)
+- **Worker (`worker/src/overlayGeometry.js`, `subtitleShift.js`, `renderer.js`):**
+  - Tambah `resolveOverlaySize`, `resolveOverlayWidth`, dan `wrapOverlayText` (pemecahan baris deterministik yang menjaga token karaoke `{...}`).
+  - `toAss()` dan `renderClip()` mendukung `subtitle_font_size` (`24..110`), `subtitle_max_width` (`0.30..0.95`), `hook_font_size` (`24..120`), dan `hook_max_width` (`0.30..0.95`) beserta `{\an5\pos(px,py)}`.
+- **Backend (`backend/app/Http/Controllers/Api/ClipController.php`):**
+  - Normalisasi & validasi `subtitle_font_size`, `subtitle_max_width`, `hook_font_size`, dan `hook_max_width`.
+- **Frontend (`frontend/src/components/TextOverlayBox.jsx`, `Editor.jsx`):**
+  - Komponen modular `TextOverlayBox.jsx` dengan select/deselect, pointer drag + magnetic center snap, 4 handle sudut ubah ukuran huruf, 2 handle sisi ubah lebar wrap, dan *floating mini-toolbar* (`A-`/`A+`, color swatches, Center X, Reset, edit Hook).
+  - Sinkronisasi 2 arah dengan panel kanan `Editor.jsx` & payload `patchClipConfig`.
+- **Hasil uji:**
+  - `npm test` (`worker/`): **PASS 139/139**.
+  - `php artisan test` (`backend/`): **PASS 65/65** (342 assertions).
+  - `npm run build` (`frontend/`): **PASS**.
+- **Status:** Selesai.

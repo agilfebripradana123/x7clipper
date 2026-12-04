@@ -204,3 +204,34 @@ test('normalizeCueTimeline deduplikasi cue identik dan buang micro-cue < 0.05s',
   assert.equal(result.length, 1);
   assert.deepEqual(result[0], { start: 5.0, end: 7.0, text: 'Halo dunia' });
 });
+
+test('toAss mendukung fontSize, maxWidth, karaoke-safe wrapping, dan ASS pos tags', () => {
+  const subs = [{
+    start: 0,
+    end: 3,
+    text: 'HALO DUNIA YANG LUAR BIASA',
+    words: [
+      { word: 'HALO', start: 0, end: 0.5 },
+      { word: 'DUNIA', start: 0.5, end: 1.0 },
+      { word: 'YANG', start: 1.0, end: 1.5 },
+      { word: 'LUAR', start: 1.5, end: 2.0 },
+      { word: 'BIASA', start: 2.0, end: 3.0 },
+    ],
+  }];
+  const ass = toAss(subs, {
+    fontSize: 80,
+    subtitleKaraoke: true,
+    subtitleMaxWidth: 0.35,
+    subtitlePos: { x: 0.4, y: 0.7 },
+    bannerText: 'HOOK SANGAT PANJANG UNTUK DITES',
+    bannerFontSize: 90,
+    hookMaxWidth: 0.4,
+    hookPos: { x: 0.5, y: 0.15 },
+    playResX: 1080,
+    playResY: 1920,
+  });
+  assert.ok(ass.includes('{\\an5\\pos(432,1344)}'));
+  assert.ok(ass.includes('{\\an5\\pos(540,288)}'));
+  assert.ok(ass.includes('\\N'));
+  assert.ok(ass.includes('{\\k50}HALO'));
+});

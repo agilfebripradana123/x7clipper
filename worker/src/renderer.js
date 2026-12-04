@@ -8,7 +8,7 @@ import { resolve, relative, dirname, isAbsolute } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { toAss, assColour, assTime, subtitleLayout, sanitizeAssText, remapSubtitlesToCuts, normalizeSubtitleStyle } from './subtitleShift.js';
 import { getFontNameFromFile, resolveFontName, getFontScaleFactor } from './fonts.js';
-import { resolveOverlayPos, defaultSubtitlePos, defaultHookPos } from './overlayGeometry.js';
+import { resolveOverlayPos, defaultSubtitlePos, defaultHookPos, resolveOverlaySize, resolveOverlayWidth } from './overlayGeometry.js';
 
 const projectRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const defaultOutputDir = resolve(projectRoot, 'storage/exports');
@@ -435,7 +435,10 @@ export async function renderClip({
     const safeGaming = normalizeGamingConfig(config.gaming);
     const layout = subtitleLayout(position, Boolean(hookText), dims.height, safeGaming.split_ratio, safeGaming.facecam_position);
     const offsetSec = clamp(Number(config.subtitle_offset_sec ?? subtitleConfig.offset_sec ?? 0) || 0, -2, 2);
-    const rawFontSize = clamp(Number(config.subtitle_font_size ?? subtitleConfig.font_size ?? 64) || 64, 32, 96);
+    const rawFontSize = resolveOverlaySize(config.subtitle_font_size ?? subtitleConfig.font_size, { kind: 'subtitle', fallback: 64 });
+    const rawHookFontSize = resolveOverlaySize(config.hook_font_size ?? hookConfig.font_size, { kind: 'hook', fallback: 56 });
+    const subtitleMaxWidth = resolveOverlayWidth(config.subtitle_max_width ?? subtitleConfig.max_width, 0.86);
+    const hookMaxWidth = resolveOverlayWidth(config.hook_max_width ?? hookConfig.max_width, 0.86);
 
     const activeSubtitles = (Array.isArray(config.edited_subtitles) && config.edited_subtitles.length > 0)
       ? config.edited_subtitles
@@ -457,7 +460,7 @@ export async function renderClip({
     const baseSubSize = (targetWidth / 1080) * rawFontSize;
     const assFontSize = Math.round(baseSubSize * subScaleFactor);
 
-    const baseBannerSize = (targetWidth / 1080) * 56;
+    const baseBannerSize = (targetWidth / 1080) * rawHookFontSize;
     const assBannerFontSize = Math.round(baseBannerSize * hookScaleFactor);
 
     const remappedSubtitles = useSubtitles ? remapSubtitlesToCuts(activeSubtitles, cuts) : [];
@@ -493,6 +496,8 @@ export async function renderClip({
       subtitleKaraoke,
       subtitlePos,
       hookPos,
+      subtitleMaxWidth,
+      hookMaxWidth,
     });
 
     await write(assPath, assContent);

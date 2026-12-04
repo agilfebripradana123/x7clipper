@@ -549,3 +549,36 @@ test('buildFilters gaming facecam_focus zoom > 1 mem-crop area lebih sempit di d
   });
   assert.ok(filter.includes("crop=w='iw*0.4':h='ih*0.4':x='iw*0.1':y='ih*0.1',crop=w='iw/1.5':h='ih/1.5':x='clip(iw*0.6-ow/2,0,iw-ow)':y='clip(ih*0.4-oh/2,0,ih-oh)'"));
 });
+
+test('renderClip menerapkan subtitle_font_size, hook_font_size, max_width, subtitle_pos, hook_pos', async () => {
+  const written = [];
+  await renderClip({
+    clip: CLIP,
+    renderJobId: 201,
+    config: {
+      trim_start: 0,
+      trim_end: 5,
+      aspect_ratio: '9:16',
+      subtitle_font_size: 110,
+      hook_font_size: 120,
+      subtitle_max_width: 0.30,
+      hook_max_width: 0.35,
+      subtitle_pos: { x: 0.35, y: 0.75 },
+      hook_pos: { x: 0.5, y: 0.12 },
+      hook_banner: { enabled: true, text: 'HOOK BANNER PANJANG SEKALI' },
+      subtitle: { enabled: true },
+    },
+    subtitles: [{ start: 0, end: 2, text: 'INI ADALAH SUBTITLE YANG PANJANG' }],
+    outputDir: 'D:\\temp\\exports',
+    tempDir: 'D:\\temp\\tmp',
+    makeDir: async () => {},
+    write: async (path, content) => written.push({ path, content }),
+    remove: async () => {},
+    spawnFn: fakeSpawn({ stdout: ['out_time_ms=5000000'] }),
+  });
+
+  const ass = written[0].content;
+  assert.ok(ass.includes('{\\an5\\pos(378,1440)}'));
+  assert.ok(ass.includes('{\\an5\\pos(540,230)}'));
+  assert.ok(ass.includes('\\N'));
+});

@@ -18,6 +18,7 @@ import {
 } from 'lucide-react'
 import { getBgmCatalog, getProject, getRenderJob, patchClipConfig, prepareClip, renderClip, regenerateCaption } from '../api'
 import FacecamCropper from './FacecamCropper'
+import TextOverlayBox from './TextOverlayBox'
 import { defaultHookPos, defaultSubtitlePos, resolveOverlayPos, toPixelAnchor } from '../lib/overlayGeometry'
 
 const overlayPercent = (pos) => `${Math.round(pos * 100)}%`
@@ -407,6 +408,23 @@ export default function Editor({ clip, onBack }) {
   const [hookPos, setHookPos] = useState(() =>
     resolveOverlayPos(clip.edit_config_json?.hook_pos, defaultHookPos()),
   )
+  const [selectedOverlay, setSelectedOverlay] = useState(null)
+  const [subtitleMaxWidth, setSubtitleMaxWidth] = useState(() => {
+    const w = Number(clip.edit_config_json?.subtitle_max_width)
+    return Number.isFinite(w) ? clamp(w, 0.3, 0.95) : 0.88
+  })
+  const [hookFontSize, setHookFontSize] = useState(() => {
+    const fs = Number(clip.edit_config_json?.hook_banner?.font_size ?? clip.edit_config_json?.hook_font_size)
+    return Number.isFinite(fs) ? clamp(Math.round(fs), 24, 120) : 64
+  })
+  const [hookMaxWidth, setHookMaxWidth] = useState(() => {
+    const w = Number(clip.edit_config_json?.hook_banner?.max_width ?? clip.edit_config_json?.hook_max_width)
+    return Number.isFinite(w) ? clamp(w, 0.3, 0.95) : 0.88
+  })
+  const [hookColor, setHookColor] = useState(() => {
+    const c = clip.edit_config_json?.hook_banner?.color
+    return typeof c === 'string' && HEX.test(c) ? c.toUpperCase() : '#FFFFFF'
+  })
   const [draggingOverlay, setDraggingOverlay] = useState(null)
   const [snapGuide, setSnapGuide] = useState({ x: false, y: false })
   const dragOverlayRef = useRef({ type: null, startX: 0, startY: 0, initialPos: { x: 0.5, y: 0.5 } })
@@ -1139,9 +1157,13 @@ export default function Editor({ clip, onBack }) {
             hook_banner: {
               enabled: Boolean(hookBanner.enabled),
               text: String(hookBanner.text || '').trim(),
+              font_size: clamp(Math.round(Number(hookFontSize)) || 64, 24, 120),
+              max_width: clamp(round2(Number(hookMaxWidth) || 0.88), 0.3, 0.95),
+              color: HEX.test(hookColor) ? hookColor.toUpperCase() : '#FFFFFF',
             },
             hook_font: hookFont,
             subtitle_font: subtitleFont,
+            subtitle_max_width: clamp(round2(Number(subtitleMaxWidth) || 0.88), 0.3, 0.95),
             cuts: safeCuts,
             subtitle_position: subtitle.position,
             subtitle_pos: resolveOverlayPos(subtitlePos, defaultSubtitlePos(subtitle.position)),
@@ -1581,25 +1603,29 @@ export default function Editor({ clip, onBack }) {
 
                   {/* Hook Banner Live Preview (Identik Style: Banner di FFmpeg) */}
                   {hookBanner.enabled && hookBanner.text && (
-                    <div
-className={`absolute z-20 flex justify-center rounded border border-dashed border-white/30 cursor-${draggingOverlay === 'hook' ? 'grabbing' : 'grab'}`}
-                       onPointerDown={(e) => handleOverlayPointerDown(e, 'hook')}
-                       onPointerMove={handleOverlayPointerMove}
-                       onPointerUp={handleOverlayPointerUp}
-                       style={{
-                         left: `${toPixelAnchor(hookPos, virtualDims.w, virtualDims.h).px}px`,
-                         top: `${toPixelAnchor(hookPos, virtualDims.w, virtualDims.h).py}px`,
-                         transform: 'translate(-50%, -50%)',
-                        paddingLeft: `${Math.round(40 * (virtualDims.w / 1080))}px`,
-                        paddingRight: `${Math.round(40 * (virtualDims.w / 1080))}px`,
-                      }}
+                    <TextOverlayBox
+                      type="hook"
+                      pos={hookPos}
+                      onChangePos={setHookPos}
+                      onReset={() => setHookPos(defaultHookPos())}
+                      fontSize={hookFontSize}
+                      onChangeFontSize={setHookFontSize}
+                      maxWidthRatio={hookMaxWidth}
+                      onChangeMaxWidthRatio={setHookMaxWidth}
+                      color={hookColor}
+                      onChangeColor={setHookColor}
+                      virtualDims={virtualDims}
+                      stageScale={stageScale}
+                      isSelected={selectedOverlay === 'hook'}
+                      onSelect={setSelectedOverlay}
+                      onSnapGuide={setSnapGuide}
                     >
                       <span
                         style={{
                           fontFamily: getFontFamily(hookFont, "'Anton', sans-serif"),
                           fontWeight: 900,
-                          fontSize: `${bannerVirtualFontSize}px`,
-                          color: '#FFFFFF',
+fontSize: `${Math.round(hookFontSize * (virtualDims.w / 1080))}px`,
+                           color: hookColor,
                           textTransform: 'uppercase',
                           textAlign: 'center',
                           lineHeight: 1.15,
@@ -1613,25 +1639,27 @@ className={`absolute z-20 flex justify-center rounded border border-dashed borde
                       >
                         {hookBanner.text}
                       </span>
-                    </div>
+                    </TextOverlayBox>
                   )}
 
                   {/* Viral Subtitle Live Preview (Identik Style: Default di FFmpeg) */}
                   {activeViralSub && (
-                    <div
-                      className={`absolute z-20 flex max-w-[92%] justify-center rounded border border-dashed border-white/30 ${
-                        draggingOverlay === 'subtitle' ? 'cursor-grabbing' : 'cursor-grab'
-                      }`}
-                      onPointerDown={(e) => handleOverlayPointerDown(e, 'subtitle')}
-                      onPointerMove={handleOverlayPointerMove}
-                      onPointerUp={handleOverlayPointerUp}
-                      style={{
-                        left: `${toPixelAnchor(subtitlePos, virtualDims.w, virtualDims.h).px}px`,
-                        top: `${toPixelAnchor(subtitlePos, virtualDims.w, virtualDims.h).py}px`,
-                        transform: 'translate(-50%, -50%)',
-                        paddingLeft: `${Math.round(40 * (virtualDims.w / 1080))}px`,
-                        paddingRight: `${Math.round(40 * (virtualDims.w / 1080))}px`,
-                      }}
+                    <TextOverlayBox
+                      type="subtitle"
+                      pos={subtitlePos}
+                      onChangePos={setSubtitlePos}
+                      onReset={() => setSubtitlePos(defaultSubtitlePos(subtitle.position))}
+                      fontSize={subtitleFontSize}
+                      onChangeFontSize={setSubtitleFontSize}
+                      maxWidthRatio={subtitleMaxWidth}
+                      onChangeMaxWidthRatio={setSubtitleMaxWidth}
+                      color={subtitle.color}
+                      onChangeColor={(color) => setSubtitle((prev) => ({ ...prev, color }))}
+                      virtualDims={virtualDims}
+                      stageScale={stageScale}
+                      isSelected={selectedOverlay === 'subtitle'}
+                      onSelect={setSelectedOverlay}
+                      onSnapGuide={setSnapGuide}
                     >
                       <div
                         style={{
@@ -1676,7 +1704,7 @@ className={`absolute z-20 flex justify-center rounded border border-dashed borde
                           )
                         })}
                       </div>
-                    </div>
+                    </TextOverlayBox>
                   )}
                 </div>
               )}

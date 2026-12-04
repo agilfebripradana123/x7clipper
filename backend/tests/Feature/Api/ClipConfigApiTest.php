@@ -447,4 +447,70 @@ class ClipConfigApiTest extends TestCase
         $this->assertSame(0.3, $clip->edit_config_json['subtitle_pos']['x']);
         $this->assertSame(0.95, $clip->edit_config_json['hook_pos']['y']);
     }
+
+    public function test_accepts_and_defaults_subtitle_and_hook_size_and_width(): void
+    {
+        $clip = $this->makeClip();
+
+        $res = $this->patchJson("/api/clips/{$clip->id}/config", [
+            'edit_config' => [
+                'subtitle_font_size' => 24,
+                'hook_font_size' => 120,
+            ],
+        ])->assertOk()
+            ->assertJsonPath('data.edit_config_json.subtitle_font_size', 24)
+            ->assertJsonPath('data.edit_config_json.hook_font_size', 120)
+            ->assertJsonPath('data.edit_config_json.subtitle_max_width', 0.86)
+            ->assertJsonPath('data.edit_config_json.hook_max_width', 0.86);
+
+        $clip->refresh();
+        $this->assertSame(24, $clip->edit_config_json['subtitle_font_size']);
+        $this->assertSame(120, $clip->edit_config_json['hook_font_size']);
+        $this->assertSame(0.86, (float) $clip->edit_config_json['subtitle_max_width']);
+        $this->assertSame(0.86, (float) $clip->edit_config_json['hook_max_width']);
+
+        $this->patchJson("/api/clips/{$clip->id}/config", [
+            'edit_config' => [
+                'subtitle_font_size' => 110,
+                'subtitle_max_width' => 0.30,
+                'hook_font_size' => 24,
+                'hook_max_width' => 0.95,
+            ],
+        ])->assertOk()
+            ->assertJsonPath('data.edit_config_json.subtitle_font_size', 110)
+            ->assertJsonPath('data.edit_config_json.subtitle_max_width', 0.3)
+            ->assertJsonPath('data.edit_config_json.hook_font_size', 24)
+            ->assertJsonPath('data.edit_config_json.hook_max_width', 0.95);
+    }
+
+    public function test_clamps_out_of_range_subtitle_and_hook_size_and_width(): void
+    {
+        $clip = $this->makeClip();
+
+        $this->patchJson("/api/clips/{$clip->id}/config", [
+            'edit_config' => [
+                'subtitle_font_size' => 10,
+                'subtitle_max_width' => 0.1,
+                'hook_font_size' => 200,
+                'hook_max_width' => 1.5,
+            ],
+        ])->assertOk()
+            ->assertJsonPath('data.edit_config_json.subtitle_font_size', 24)
+            ->assertJsonPath('data.edit_config_json.subtitle_max_width', 0.3)
+            ->assertJsonPath('data.edit_config_json.hook_font_size', 120)
+            ->assertJsonPath('data.edit_config_json.hook_max_width', 0.95);
+
+        $this->patchJson("/api/clips/{$clip->id}/config", [
+            'edit_config' => [
+                'subtitle_font_size' => 150,
+                'subtitle_max_width' => 1.2,
+                'hook_font_size' => 12,
+                'hook_max_width' => 0.2,
+            ],
+        ])->assertOk()
+            ->assertJsonPath('data.edit_config_json.subtitle_font_size', 110)
+            ->assertJsonPath('data.edit_config_json.subtitle_max_width', 0.95)
+            ->assertJsonPath('data.edit_config_json.hook_font_size', 24)
+            ->assertJsonPath('data.edit_config_json.hook_max_width', 0.3);
+    }
 }
