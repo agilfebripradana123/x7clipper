@@ -220,18 +220,19 @@ web-clipper/
 - `2026-12-02`: Target durasi klip `duration_preset` (`short: 25-65s`, `medium: 60-135s`, `long: 120-260s`): migrasi `projects.duration_preset`, selector 3 tombol di `App.jsx`, jendela kandidat gaming `[-120s, +150s]`, injeksi aturan durasi wajib di `ninerouter.js`, serta auto-expander (`expandClipToMinDuration` & `expandTimestampRange`) di `boundaryRefiner.js` + `validator.js` + `consumer.js`.
 - `2026-12-02`: Refactor durasi klip menjadi murni kontekstual (`auto`, default): hapus 3 tombol selector durasi di `App.jsx` (ganti info `Otomatis sesuai konteks`), backend `duration_preset` default `'auto'` (`in:auto,short,medium,long`), worker mode `auto` (`15-240s` tanpa paksaan `60s`), jendela kandidat gaming `[-90s, +90s]`.
 - `2026-12-02`: Hapus batas 5 klip pada Mode Gaming: `getMaxGamingCandidates(durationSec)` berskala dinamis (`12`/`18`/`25`), 6 blok sampel audio untuk VOD > 45 menit, batching `selectGamingMoments` (8 kandidat/batch bila > 10), `deduplicateClips` di `consumer.js`, serta pembaruan deskripsi UI & `StatusTracker` + `DarkGradientBg` orange.
+- `2026-12-03`: Upgrade Retensi: Karaoke Subtitle word-level (`words` asli VTT YouTube, tanpa timing karangan) & fallback per-cue, BGM whitelist `storage/music/` dengan `sidechaincompress` auto-ducking & endpoint `/api/music`.
+- `2026-12-03`: Kredit sumber otomatis `sc: yt <nama_channel>` pada `suggested_caption` (3 baris: body, `sc: yt ...`, hashtags) dan kontrol teks interaktif (`TextOverlayBox`, `overlayGeometry.js`) untuk posisi bebas, ukuran font, lebar wrap, serta *floating mini-toolbar* sinkron 1:1 dengan FFmpeg `.ass`.
 - *(Agent: tambahkan catatan keputusan baru atau temuan bug penting di baris bawah ini)*
 
 ---
 
 ## 6. Status Terakhir & Handoff Log
 
-- **Fase Aktif:** Tahap 2 Fitur Gaming Clipper (Multi-Signal Moment Discovery) — Selesai Penuh
+- **Fase Aktif:** Fase Karaoke Subtitle, BGM Auto-Ducking, Kredit `sc: yt` & Interactive Text Overlay — Selesai Penuh
 - **Tugas Terakhir Selesai:**
-  - `worker/src/gamingSignals.js`: `extractHeatmapPeaks` (value >= 0.65, dedup < 20s, Top 12), `extractAudioPeaks` + `parseAstatsPeaks` (`yt-dlp -f worstaudio` -> FFmpeg `astats` -> Z-score, hapus temp di `finally`), `buildGamingCandidateWindows` (`[peak-25s, peak+15s]`, aman saat transkrip kosong).
-  - `worker/src/ninerouter.js`: `selectGamingMoments()` dengan prompt khusus gaming (Setup pre-roll 8–15s -> Klimaks -> Reaksi post-roll 4–8s), `moment_type` (`CLUTCH|RAGE|FUNNY|JUMPSCARE|EPIC`), `hook_text`, dan pemilihan timestamp murni saat transkrip kosong.
-  - `worker/src/consumer.js` & `db.js` & `youtube.js`: expose `heatmap`, branch `content_mode === 'gaming'` di `analyzeProject`, simpan `moment_type` & `subtitle_json: []` bila tanpa transkrip.
-  - `frontend/src/components/ClipList.jsx`: badge berwarna `moment_type` (`CLUTCH`, `RAGE`, `FUNNY`, `JUMPSCARE`, `EPIC`).
-- **Tugas Berikutnya:** Uji end-to-end 1 video gaming YouTube dengan worker consumer aktif.
-- **File Terakhir Diubah:** `worker/src/gamingSignals.js`, `worker/test/gamingSignals.test.js`, `worker/src/ninerouter.js`, `worker/src/consumer.js`, `worker/src/db.js`, `worker/src/youtube.js`, `frontend/src/components/ClipList.jsx`, `PRD.md`, `README.md`, `docs/progress.md`, `AGENTS.md`.
-- **Blocker / Catatan:** Semua test PASS: worker `npm test` 110/110, backend `php artisan test` 49/49 (227 assertions), frontend `npm run build` PASS.
+  - `worker/src/captionSanitizer.js`, `youtube.js`, `ninerouter.js`, `consumer.js`: kredit sumber otomatis `sc: yt <nama_channel>` format 3 baris lowercase tanpa emoticon.
+  - `worker/src/overlayGeometry.js`, `frontend/src/lib/overlayGeometry.js`, `subtitleShift.js`, `renderer.js`, `ClipController.php`: dukungan `subtitle_pos`, `subtitle_font_size` (`24..110`), `subtitle_max_width` (`0.30..0.95`), `hook_pos`, `hook_font_size` (`24..120`), dan `hook_max_width` (`0.30..0.95`) sinkron 1:1 antara preview & FFmpeg `.ass` (`{\an5\pos(px,py)}`).
+  - `frontend/src/components/TextOverlayBox.jsx`, `Editor.jsx`, `ClipList.jsx`: kontrol teks interaktif (drag + center snap, 4 corner resize, 2 side wrap width, floating mini-toolbar) dan tombol salin caption multi-baris.
+- **Tugas Berikutnya:** Siap untuk Fase AI Editor Copilot atau uji end-to-end render karaoke + BGM + overlay kustom.
+- **File Terakhir Diubah:** `worker/src/overlayGeometry.js`, `worker/src/subtitleShift.js`, `worker/src/renderer.js`, `backend/app/Http/Controllers/Api/ClipController.php`, `frontend/src/components/TextOverlayBox.jsx`, `frontend/src/components/Editor.jsx`, `PRD.md`, `docs/progress.md`, `AGENTS.md`.
+- **Blocker / Catatan:** Semua test PASS: worker `npm test` 139/139, backend `php artisan test` 65/65 (342 assertions), frontend `npm run build` PASS.
